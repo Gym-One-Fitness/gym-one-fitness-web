@@ -1,9 +1,19 @@
 # Gym One Fitness · Web
 
-The planned web app gives members and staff browser access to Gym One Fitness. Members will use the same account, workouts and bookings as on mobile.
+One Next.js application will serve the public website and four portals. The repository is in planning. The source directory is a placeholder.
 
-The larger screen will give staff room to review class rosters, update timetables and manage memberships. Public pages are planned for opening hours, facilities and joining information.
+| Route on `gymonefitness.co.uk` | Planned use |
+| --- | --- |
+| `/admin` | Onboard staff and trainers, configure services and manage the gym |
+| `/staff` | Operate reception, manage bookings and record attendance |
+| `/trainer` | Schedule sessions and plan programmes for assigned customers |
+| `/` | Replace the public website with gym information, services and joining options |
+| `/account` | Manage personal bookings, membership, fitness and wellness records |
 
-Web development will follow the mobile app. The framework is still open and the source directory is a placeholder.
+Essential administration will launch alongside the mobile app. Full staff and trainer portals follow, then the public replacement and customer portal. Advanced reporting follows those releases.
 
-[Requirements](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/requirements.md) · [Technology plan](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/technology-planning.md) · [Shared API contracts](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/tree/main/contracts)
+## Technology
+
+Use Next.js App Router, React and TypeScript with Tailwind CSS, shadcn/ui and Lucide. Sign in through Duende IdentityServer at `auth.gymonefitness.co.uk`. The shared ASP.NET Core API at `api.gymonefitness.co.uk` enforces permissions and booking rules.
+
+[Web plan](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/web-application.md) · [Decision records](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/tree/main/architecture-decisions) · [Requirements](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/requirements.md) · [Technology plan](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/technology-planning.md) · [Shared API contracts](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/tree/main/contracts)
