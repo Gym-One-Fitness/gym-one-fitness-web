@@ -17,3 +17,10 @@ Essential administration will launch alongside the mobile app. Full staff and tr
 Use Next.js App Router, React and TypeScript with Tailwind CSS, shadcn/ui and Lucide. Sign in through Duende IdentityServer at `auth.gymonefitness.co.uk`. The shared ASP.NET Core API at `api.gymonefitness.co.uk` enforces permissions and booking rules.
 
 [Web plan](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/web-application.md) · [Decision records](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/tree/main/architecture-decisions) · [Requirements](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/requirements.md) · [Technology plan](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/blob/main/technology-planning.md) · [Shared API contracts](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/tree/main/contracts)
+
+## Rights and permissions
+
+All rights reserved. See [LICENSE](LICENSE). Commercial use and general
+reuse require a separate written agreement with the relevant rights
+holder. Third-party components retain their own terms. Public visibility
+also remains subject to GitHub's platform terms.
