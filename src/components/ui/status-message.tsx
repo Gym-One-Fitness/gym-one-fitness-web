@@ -34,16 +34,15 @@ export function StatusMessage({
       role={isError ? "alert" : "status"}
       aria-live={isError ? "assertive" : "polite"}
       aria-atomic="true"
-      aria-busy={busy || undefined}
       className={cn(
-        "flex items-start gap-3 rounded-lg border border-border bg-surface p-4",
+        "flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-[16px] min-[480px]:flex-row min-[480px]:items-start min-[480px]:gap-3 min-[480px]:p-4",
         className,
       )}
     >
       <Icon
         aria-hidden="true"
         className={cn(
-          "mt-1 size-5 shrink-0",
+          "size-5 shrink-0 min-[480px]:mt-1",
           busy && "animate-spin motion-reduce:animate-none",
           isError ? "text-error" : tone === "success" ? "text-action" : "text-muted",
         )}
@@ -53,10 +52,7 @@ export function StatusMessage({
           ref={titleRef}
           id={titleId}
           tabIndex={-1}
-          className={cn(
-            "type-label focus:outline-none",
-            isError ? "text-error" : "text-text",
-          )}
+          className={cn("type-label", isError ? "text-error" : "text-text")}
         >
           {title}
         </p>

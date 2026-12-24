@@ -13,27 +13,52 @@ describe("Button", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
-  it("exposes busy and disabled states without allowing repeat activation", () => {
+  it("keeps focus, prevents repeat activation and exposes busy and disabled states", () => {
     const onClick = vi.fn();
-    const { rerender } = render(
+    const { rerender } = render(<Button onClick={onClick}>Saving</Button>);
+    const button = screen.getByRole("button", { name: "Saving" });
+    button.focus();
+    expect(button).toHaveFocus();
+
+    rerender(
       <Button onClick={onClick} busy>
         Saving
       </Button>,
     );
 
-    const busyButton = screen.getByRole("button", { name: "Saving" });
-    expect(busyButton).toBeDisabled();
-    expect(busyButton).toHaveAttribute("aria-busy", "true");
-    expect(busyButton.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-    fireEvent.click(busyButton);
+    expect(button).toHaveFocus();
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    fireEvent.click(button);
     expect(onClick).not.toHaveBeenCalled();
+    expect(button).toHaveFocus();
 
     rerender(
       <Button onClick={onClick} disabled>
         Saving
       </Button>,
     );
-    expect(screen.getByRole("button", { name: "Saving" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Saving" })).not.toHaveAttribute("aria-busy");
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).not.toHaveAttribute("aria-busy");
+  });
+
+  it("prevents a busy asChild link from activating", () => {
+    const onClick = vi.fn();
+    render(
+      <Button asChild busy>
+        <a href="#preview" onClick={onClick}>
+          Open preview
+        </a>
+      </Button>,
+    );
+
+    const link = screen.getByRole("link", { name: "Open preview" });
+    expect(link).toHaveAttribute("aria-disabled", "true");
+    expect(link).toHaveAttribute("aria-busy", "true");
+    expect(fireEvent.click(link)).toBe(false);
+    expect(onClick).not.toHaveBeenCalled();
   });
 });

@@ -15,14 +15,10 @@ export default function ErrorPage({
     <main
       id="main-content"
       tabIndex={-1}
-      className="mx-auto flex min-h-screen max-w-3xl flex-col items-start justify-center px-4 py-12 sm:px-6"
+      className="mx-auto flex min-h-screen max-w-3xl flex-col items-start justify-center px-[16px] py-12 sm:px-6"
     >
       <p className="type-hint font-medium uppercase tracking-wide text-muted">Something went wrong</p>
-      <h1
-        id="main-heading"
-        tabIndex={-1}
-        className="type-heading mt-2 text-text focus:outline-none"
-      >
+      <h1 id="main-heading" tabIndex={-1} className="type-heading mt-2 text-text">
         We could not load this portal view
       </h1>
       <p className="type-body mt-3 text-muted">

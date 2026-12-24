@@ -85,16 +85,20 @@
     font-size: var(--type-body-size);
     font-weight: var(--type-body-weight);
     line-height: var(--type-body-line);
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 
-  :where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+  :where(a, button, input, textarea, select, summary, [tabindex]):focus-visible,
+  :where(a[data-portal-trigger]):focus,
+  :where([tabindex="-1"]):focus {
     outline: var(--focus-width) solid var(--focus);
     outline-offset: var(--focus-offset);
   }
 
   @media (forced-colors: active) {
-    :where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+    :where(a, button, input, textarea, select, summary, [tabindex]):focus-visible,
+    :where(a[data-portal-trigger]):focus,
+    :where([tabindex="-1"]):focus {
       outline-color: Highlight;
     }
   }

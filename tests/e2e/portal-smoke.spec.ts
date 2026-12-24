@@ -44,14 +44,30 @@ for (const portal of portals) {
   });
 }
 
-test("the back link returns from a portal to the directory", async ({ page }) => {
-  await page.goto("/staff");
+test("the back link returns from a portal and restores focus to its directory trigger", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Open Administration portal" }).click();
+  await expect(page).toHaveURL("/admin");
   await page.getByRole("link", { name: "Back to portal directory" }).click();
 
   await expect(page).toHaveURL("/");
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Gym One Fitness web portal shell" }),
-  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open Administration portal" })).toBeFocused();
+  await expect(page.getByRole("link", { name: "Open Administration portal" })).toHaveCSS(
+    "outline-style",
+    "solid",
+  );
+});
+
+test("browser Back restores focus to the originating portal trigger", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Open Customer account" }).click();
+  await expect(page).toHaveURL("/account");
+  await page.goBack();
+
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("link", { name: "Open Customer account" })).toBeFocused();
 });
 
 test("unknown routes show the not-found state and return to the directory", async ({ page }) => {
@@ -62,6 +78,9 @@ test("unknown routes show the not-found state and return to the directory", asyn
     await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
     await page.getByRole("link", { name: "Back to portal directory" }).click();
     await expect(page).toHaveURL("/");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Gym One Fitness web portal shell" }),
+    ).toBeFocused();
   }
 });
 
@@ -88,7 +107,10 @@ test("keyboard-only navigation uses the skip link and moves focus to the destina
   await page.keyboard.press("Enter");
 
   await expect(page).toHaveURL("/account");
-  await expect(page.getByRole("heading", { level: 1, name: "Customer account" })).toBeFocused();
+  const accountHeading = page.getByRole("heading", { level: 1, name: "Customer account" });
+  await expect(accountHeading).toBeFocused();
+  await expect(accountHeading).toHaveCSS("outline-style", "solid");
+  await expect(accountHeading).toHaveCSS("outline-width", "3px");
 });
 
 test("portal navigation is keyboard reachable and marks the current destination", async ({
@@ -148,6 +170,7 @@ test("the fictional form announces validation errors, keeps values and retry mov
   await expect(page.getByRole("alert").filter({ hasText: "We couldn’t load the preview." })).toBeVisible();
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.locator("#retry-preview-result")).toBeFocused();
+  await expect(page.locator("#retry-preview-result")).toHaveCSS("outline-style", "solid");
   await expect(page.getByText("Preview loaded")).toBeVisible();
   await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
 });
@@ -173,38 +196,65 @@ test("light and dark appearance uses contrast tokens with a visible focus ring",
   await expect(skip).toHaveCSS("outline-width", "3px");
 });
 
-test("a 320px layout at 200% text size reflows without horizontal scrolling", async ({ page }) => {
+test("320px layouts at 200% text size reflow without horizontal scrolling", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 });
+
+  for (const route of ["/", "/account", "/trainer", "/staff", "/admin"]) {
+    await page.goto(route);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    await expect(page.locator("#main-heading")).toBeVisible();
+
+    const layout = await page.evaluate(() => {
+      const targets = Array.from(document.querySelectorAll("a, button, input, textarea, select"))
+        .filter((element) => !element.classList.contains("sr-only"))
+        .map((element) => {
+          const rect = element.getBoundingClientRect();
+          return {
+            name:
+              element.getAttribute("aria-label") || element.textContent?.trim() || element.tagName,
+            width: rect.width,
+            height: rect.height,
+          };
+        })
+        .filter((target) => target.width > 2 && target.height > 2);
+
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+        targets,
+      };
+    });
+
+    expect(layout.scrollWidth, `${route} horizontal overflow`).toBeLessThanOrEqual(
+      layout.clientWidth,
+    );
+    expect(layout.targets.length).toBeGreaterThan(0);
+    for (const target of layout.targets) {
+      expect(target.width, `${route} ${target.name} width`).toBeGreaterThanOrEqual(48);
+      expect(target.height, `${route} ${target.name} height`).toBeGreaterThanOrEqual(48);
+    }
+  }
+
+  await page.evaluate(() => {
+    sessionStorage.clear();
+  });
   await page.goto("/account");
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
   });
+  const retryBox = await page.getByRole("button", { name: "Try again" }).boundingBox();
+  expect(retryBox).not.toBeNull();
+  expect(retryBox!.width).toBeGreaterThan(120);
+  expect(retryBox!.height).toBeLessThan(180);
 
-  await expect(page.getByRole("heading", { level: 1, name: "Customer account" })).toBeVisible();
-  const layout = await page.evaluate(() => {
-    const targets = Array.from(document.querySelectorAll("a, button, input, textarea, select"))
-      .filter((element) => !element.classList.contains("sr-only"))
-      .map((element) => {
-        const rect = element.getBoundingClientRect();
-        return {
-          name: element.getAttribute("aria-label") || element.textContent?.trim() || element.tagName,
-          width: rect.width,
-          height: rect.height,
-        };
-      })
-      .filter((target) => target.width > 2 && target.height > 2);
-
-    return {
-      scrollWidth: document.documentElement.scrollWidth,
-      clientWidth: document.documentElement.clientWidth,
-      targets,
-    };
-  });
-
-  expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
-  expect(layout.targets.length).toBeGreaterThan(0);
-  for (const target of layout.targets) {
-    expect(target.width, `${target.name} width`).toBeGreaterThanOrEqual(48);
-    expect(target.height, `${target.name} height`).toBeGreaterThanOrEqual(48);
-  }
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Skip to main content" });
+  await expect(skip).toBeFocused();
+  const skipBox = await skip.boundingBox();
+  expect(skipBox).not.toBeNull();
+  expect(skipBox!.x - 6).toBeGreaterThanOrEqual(0);
+  expect(skipBox!.x + skipBox!.width + 6).toBeLessThanOrEqual(320);
+  expect(skipBox!.y - 6).toBeGreaterThanOrEqual(0);
 });

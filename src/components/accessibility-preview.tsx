@@ -45,7 +45,7 @@ export function AccessibilityPreview() {
   };
 
   return (
-    <section aria-labelledby="preview-heading" className="flex flex-col gap-6">
+    <section aria-labelledby="preview-heading" className="flex flex-col gap-[24px] sm:gap-6">
       <div className="flex flex-col gap-2">
         <p className="type-hint font-medium uppercase tracking-wide text-muted">
           Accessible component preview
@@ -59,12 +59,12 @@ export function AccessibilityPreview() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-[24px] sm:gap-6 lg:grid-cols-2">
         <form
           noValidate
           aria-labelledby="preview-form-heading"
           onSubmit={handleSubmit(onSubmit, onInvalid)}
-          className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-4 sm:p-6"
+          className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-[16px] sm:p-6"
         >
           <div className="flex flex-col gap-1">
             <h3 id="preview-form-heading" className="type-label text-text">
@@ -117,7 +117,7 @@ function RetryPreview() {
   }, [state]);
 
   return (
-    <div className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-4 sm:p-6">
+    <div className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-[16px] sm:p-6">
       <div className="flex flex-col gap-1">
         <h3 className="type-label text-text">Retry feedback preview</h3>
         <p className="type-hint text-muted">

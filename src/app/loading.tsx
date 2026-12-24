@@ -5,7 +5,7 @@ export default function Loading() {
     <main
       id="main-content"
       tabIndex={-1}
-      className="mx-auto flex min-h-screen max-w-5xl items-center justify-center px-4 sm:px-6"
+      className="mx-auto flex min-h-screen max-w-5xl items-center justify-center px-[16px] sm:px-6"
     >
       <StatusMessage
         tone="status"

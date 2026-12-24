@@ -11,7 +11,7 @@ describe("StatusMessage", () => {
 
     const loading = screen.getByRole("status");
     expect(loading).toHaveAttribute("aria-live", "polite");
-    expect(loading).toHaveAttribute("aria-busy", "true");
+    expect(loading).not.toHaveAttribute("aria-busy");
     expect(loading).toHaveTextContent("Loading the portal shell…");
     expect(loading.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
 

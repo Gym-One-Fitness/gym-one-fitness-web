@@ -36,7 +36,7 @@ export function TextField({
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
         className={cn(
-          "type-body min-target w-full min-w-0 rounded-lg border bg-surface px-4 py-2 text-text placeholder:text-muted disabled:opacity-60",
+          "type-body min-target w-full min-w-0 rounded-lg border bg-surface px-[16px] py-2 text-text placeholder:text-muted disabled:opacity-60 min-[480px]:px-4",
           error ? "border-error" : "border-border",
           className,
         )}

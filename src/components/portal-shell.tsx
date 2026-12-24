@@ -18,7 +18,7 @@ export function PortalShell({
   return (
     <div className="min-h-screen bg-canvas text-text">
       <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-5xl flex-col gap-2 px-4 py-4 sm:px-6">
+        <div className="mx-auto flex max-w-5xl flex-col gap-2 px-[16px] py-4 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Link href="/" className="type-label min-target inline-flex items-center gap-2 text-text">
               <Dumbbell aria-hidden="true" className="size-5 shrink-0" />
@@ -35,7 +35,7 @@ export function PortalShell({
       <main
         id="main-content"
         tabIndex={-1}
-        className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10"
+        className="mx-auto max-w-5xl px-[16px] py-8 sm:px-6 sm:py-10"
       >
         <nav aria-label="Back navigation" className="mb-6">
           <Button asChild variant="link" size="sm">
@@ -49,11 +49,7 @@ export function PortalShell({
         <p className="type-hint font-medium uppercase tracking-wide text-muted">
           Portal placeholder
         </p>
-        <h1
-          id="main-heading"
-          tabIndex={-1}
-          className="type-heading mt-2 text-text focus:outline-none"
-        >
+        <h1 id="main-heading" tabIndex={-1} className="type-heading mt-2 text-text">
           {portal.title}
         </h1>
         <p className="type-body mt-3 max-w-2xl text-muted">{portal.summary}</p>

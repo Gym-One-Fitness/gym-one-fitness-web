@@ -66,13 +66,13 @@ The proposed foundation tokens from [docs #5](https://github.com/Gym-One-Fitness
 Reusable components in `src/components` implement the foundation behaviour:
 
 - `PortalNavigation` shows the current destination with `aria-current="page"`, a check icon and a bold label, and wraps on narrow screens.
-- `SkipLink` and `RouteFocusManager` provide a skip link to `#main-content`, move focus to the destination heading after client-side navigation, and leave initial page focus alone.
-- `Button` exposes visible labels, busy/disabled states, 48px minimum targets and a non-colour busy indicator.
+- `SkipLink` and `RouteFocusManager` provide a skip link to `#main-content`, move focus to the destination heading after client-side navigation, restore focus to the originating portal trigger when returning to the directory, survive full-load 404 returns, and leave initial page focus alone. Programmatically focused headings and results show the focus ring.
+- `Button` exposes visible labels, 48px minimum targets and busy/disabled states. Busy controls keep keyboard focus, mark `aria-disabled`/`aria-busy`, show a non-colour busy indicator and block repeat activation; native `disabled` is reserved for explicitly disabled controls.
 - `TextField` keeps labels above inputs, links hints and errors with `aria-describedby`, exposes `aria-invalid` and announces validation errors with `role="alert"`.
-- `StatusMessage` announces loading, success and error states politely or assertively, hides decorative icons and supports an accessible retry action. The retry preview moves focus to the result heading when the action is replaced.
+- `StatusMessage` announces loading, success and error states politely or assertively, hides decorative icons without marking the live region busy, and supports an accessible retry action. The retry preview moves focus to the result heading when the action is replaced.
 - `AccessibilityPreview` on `/account` contains only fictional data and local client-side validation using React Hook Form and Zod. It never calls the API or stores input.
 
-At 200% text size and a 320px viewport the shell wraps without horizontal scrolling. Automated checks cover token contrast, 48px targets, focus rings, keyboard navigation, validation and retry announcements; record browser and assistive-technology checks separately.
+At 200% text size and a 320px viewport the shell wraps without horizontal scrolling across its routes, and controls keep readable wrapping. Automated checks cover token contrast, 48px targets, focus rings, keyboard navigation, validation and retry announcements; record browser and assistive-technology checks separately.
 
 ## Checks
 
