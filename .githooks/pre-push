@@ -24,6 +24,6 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     audit=$(git show -s --format='%(trailers:key=AI-Audit,valueonly,separator=%x2C)' "$sha")
     echo "$audit" | grep -Eq '^AI-[0-9]{4}-[0-9]{4}$' || fail "missing or invalid audit ID on $sha"
     agent=$(git show -s --format='%(trailers:key=AI-Agent,valueonly,separator=%x2C)' "$sha")
-    [ -n "$agent" ] || fail "missing AI-Agent trailer on $sha"
+    echo "$agent" | grep -Eq '^[^,]+$' || fail "missing or duplicate AI-Agent trailer on $sha"
   done
 done

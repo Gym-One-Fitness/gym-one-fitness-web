@@ -88,10 +88,13 @@ function evidenceResults(evidence) {
 }
 
 export function checkCommit(message, audit) {
-  const trailers = (message || '').trimEnd().split(/\n\s*\n/).pop().split('\n');
+  const blocks = (message || '').replaceAll('\r\n', '\n').trimEnd().split(/\n\s*\n/);
+  assert.ok(blocks.length >= 2, 'Commit needs a final trailer block after the message');
+  const trailers = blocks.pop().split('\n');
+  assert.ok(trailers.every(line => /^[A-Za-z0-9-]+: .+$/.test(line)), 'Final block must contain only trailers');
   const values = key => trailers.filter(line => line.startsWith(key + ': ')).map(line => line.slice(key.length + 2).trim());
   assert.deepEqual(values('AI-Audit'), [audit], 'Commit needs one AI-Audit trailer matching the branch');
-  assert.ok(values('AI-Agent').length === 1 && values('AI-Agent')[0], 'Commit needs an AI-Agent trailer');
+  assert.ok(values('AI-Agent').length === 1 && values('AI-Agent')[0], 'Commit needs one non-empty AI-Agent trailer');
 }
 
 export function isDocumentationOnly(paths) {
@@ -99,10 +102,13 @@ export function isDocumentationOnly(paths) {
   return paths.every(path => /(^|\/)(LICENSE|LICENCE)$/.test(path) || DOCUMENTATION_EXTENSION.test(path));
 }
 
-export function ownerNominations(comments, before) {
+export function ownerNominations(comments, before, excludeId) {
   const cutoff = Date.parse(before);
   return (comments || [])
-    .filter(comment => REVIEW_POSTER_IDS.has(comment.user?.id) && Date.parse(comment.created_at) <= cutoff)
+    .filter(comment => REVIEW_POSTER_IDS.has(comment.user?.id)
+      && (excludeId == null || String(comment.id) !== String(excludeId))
+      && Date.parse(comment.created_at) < cutoff
+      && Date.parse(comment.updated_at || comment.created_at) <= cutoff)
     .flatMap(comment => [...(comment.body || '').matchAll(/^Reviewer nomination:\s*(.+?)\s*$/gm)].map(match => match[1]))
     .filter((value, index, all) => all.indexOf(value) === index);
 }
@@ -161,6 +167,16 @@ async function checkPinnedManifest(manifest, pr, release, fetchImpl, token) {
   });
   if (!response.ok) throw Error('Manifest read failed: ' + response.status);
   checkManifest(await response.text(), pr, release);
+  const compare = await fetchImpl('https://api.github.com/repos/' + WEB_REPO + '/compare/' + sha + '...release-manifests', {
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: 'Bearer ' + token,
+    },
+    redirect: 'error'
+  });
+  if (!compare.ok) throw Error('Manifest branch read failed: ' + compare.status);
+  const branch = await compare.json();
+  assert.ok(['ahead', 'identical'].includes(branch.status), 'Manifest commit must be reachable from release-manifests');
 }
 
 export async function run({ env = process.env, fetchImpl = fetch, log = console.log } = {}) {
@@ -178,8 +194,14 @@ export async function run({ env = process.env, fetchImpl = fetch, log = console.
   const issueData = await get('issues/' + issue);
   checkIssue(issueData, audit, pr.body.split('## Acceptance evidence\n')[1].split('\n## ')[0], !pr.draft);
   if (pr.base.ref === 'dev') {
-    const commit = await get('commits/' + pr.head.sha);
-    checkCommit(commit.commit.message, audit);
+    const commits = [];
+    for (let page = 1; ; page++) {
+      const batch = await get('pulls/' + pr.number + '/commits?per_page=100&page=' + page);
+      commits.push(...batch);
+      if (batch.length < 100) break;
+    }
+    assert.ok(commits.length > 0, 'Pull request needs at least one commit');
+    for (const { commit } of commits) checkCommit(commit.message, audit);
   }
   if (pr.draft) {
     log('Draft metadata checked. Independent review is outstanding.');
@@ -193,23 +215,32 @@ export async function run({ env = process.env, fetchImpl = fetch, log = console.
     log('Documentation-only exemption checked. Confirm the changes contain no executable behaviour before merging.');
     return;
   }
-  const prefix = pr.html_url + '#issuecomment-';
-  assert.ok(review.startsWith(prefix) && /^\d+$/.test(review.slice(prefix.length)), 'Link the review comment on this PR');
-  const comment = await get('issues/comments/' + review.slice(prefix.length));
-  assert.equal(comment.issue_url, pr.issue_url);
+  const prPrefix = pr.html_url + '#issuecomment-';
+  const issuePrefix = 'https://github.com/' + repo + '/issues/' + issue + '#issuecomment-';
+  const isPrLink = review.startsWith(prPrefix) && /^\d+$/.test(review.slice(prPrefix.length));
+  const isIssueLink = review.startsWith(issuePrefix) && /^\d+$/.test(review.slice(issuePrefix.length));
+  assert.ok(isPrLink || isIssueLink, 'Link the review comment on this PR');
+  const commentId = review.slice((isPrLink ? prPrefix : issuePrefix).length);
+  const comment = await get('issues/comments/' + commentId);
+  assert.equal(comment.issue_url, isPrLink ? pr.issue_url : issueData.url);
   if (/^Outcome: Owner review waiver$/m.test(comment.body || '')) {
     checkWaiver(comment, pr, audit);
     if (pr.base.ref === 'main') await checkPinnedManifest(manifest, pr, release, fetchImpl, env.GITHUB_TOKEN);
     log('Owner review waiver checked. Verify outstanding findings, checks and protection before merging.');
     return;
   }
+  assert.ok(isPrLink, 'Independent review must be linked on this PR');
   let nominations = [];
   if (pr.base.ref !== 'main') {
     const [issueComments, prComments] = await Promise.all([
       get('issues/' + issue + '/comments?per_page=100'),
       get('issues/' + pr.number + '/comments?per_page=100'),
     ]);
-    nominations = ownerNominations([issueData, ...issueComments, ...prComments], comment.created_at);
+    const candidates = [issueData, ...issueComments, ...prComments];
+    if (REVIEW_POSTER_IDS.has(pr.user?.id)) {
+      candidates.push({ id: 'pr-description', user: pr.user, created_at: pr.created_at, updated_at: pr.updated_at, body: pr.body });
+    }
+    nominations = ownerNominations(candidates, comment.created_at, comment.id);
   }
   checkReview(comment, pr, nominations);
   if (pr.base.ref === 'main') await checkPinnedManifest(manifest, pr, release, fetchImpl, env.GITHUB_TOKEN);
