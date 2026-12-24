@@ -36,6 +36,7 @@ const pr = {
   draft: false,
   html_url: prUrl,
   issue_url: issueUrl,
+  state: 'open',
   changed_files: 1,
 };
 const review = {
@@ -283,6 +284,7 @@ test('entry point validates a ready issue branch with a current trusted review',
   const eventPr = { ...pr, body: fullBody(prUrl + '#issuecomment-1234') };
   const { dir, env } = fixtureEnv(eventPr);
   const routes = {
+    [api('pulls/7')]: jsonResponse(eventPr),
     [api('issues/7')]: openIssue(),
     [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(['Change fixture\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']),
     [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
@@ -303,6 +305,7 @@ test('entry point rejects stale review evidence and keeps draft success distinct
   const { dir, env } = fixtureEnv(readyPr);
   const staleReview = { ...review, body: review.body.replace(head, 'b'.repeat(40)) };
   const routes = {
+    [api('pulls/7')]: jsonResponse(readyPr),
     [api('issues/7')]: openIssue(),
     [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(['Change fixture\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']),
     [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
@@ -319,12 +322,13 @@ test('entry point rejects stale review evidence and keeps draft success distinct
       await run({
         env: draftEnv.env,
         fetchImpl: routeFetch({
+          [api('pulls/7')]: jsonResponse(draft),
           [api('issues/7')]: routes[api('issues/7')],
           [api('pulls/7/commits?per_page=100&page=1')]: routes[api('pulls/7/commits?per_page=100&page=1')],
         }),
         log: line => logs.push(line),
       });
-      assert.match(logs.join('\n'), /Draft metadata checked\. Independent review is outstanding\./);
+      assert.match(logs.join('\n'), /Draft metadata checked\. Not review evidence\./);
     } finally {
       rmSync(draftEnv.dir, { recursive: true, force: true });
     }
@@ -338,6 +342,7 @@ test('entry point validates every pull request commit across pages', async () =>
   const { dir, env } = fixtureEnv(eventPr);
   const valid = 'Valid commit\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode';
   const routes = {
+    [api('pulls/7')]: jsonResponse(eventPr),
     [api('issues/7')]: openIssue(),
     [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(Array.from({ length: 100 }, () => valid)),
     [api('pulls/7/commits?per_page=100&page=2')]: commitsResponse(['Earlier commit without a trailer']),
@@ -358,6 +363,7 @@ test('entry point rejects self-nominated reviewers and accepts pre-review commen
   const selfPr = { ...pr, body: fullBody(prUrl + '#issuecomment-1234') };
   const selfEnv = fixtureEnv(selfPr);
   const selfRoutes = {
+    [api('pulls/7')]: jsonResponse(selfPr),
     [api('issues/7')]: openIssue(),
     [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(['Change fixture\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']),
     [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
@@ -384,6 +390,7 @@ test('entry point rejects self-nominated reviewers and accepts pre-review commen
     const nominatedEnv = fixtureEnv(nominatedPr);
     const nominatedRoutes = {
       ...selfRoutes,
+      [api('pulls/7')]: jsonResponse(nominatedPr),
       [api('issues/comments/1234')]: jsonResponse({ ...selfReview, body: 'Reviewer: Gemini 4 Argon\nRevision: ' + head + '\nVerdict: Ready' }),
       [api('issues/7/comments?per_page=100&page=1')]: jsonResponse([selfReview, nomination]),
     };
@@ -396,7 +403,11 @@ test('entry point rejects self-nominated reviewers and accepts pre-review commen
         await assert.rejects(
           () => run({
             env: bodyOnlyEnv.env,
-            fetchImpl: routeFetch({ ...nominatedRoutes, [api('issues/7/comments?per_page=100&page=1')]: jsonResponse([selfReview]) }),
+            fetchImpl: routeFetch({
+              ...nominatedRoutes,
+              [api('pulls/7')]: jsonResponse(bodyOnlyPr),
+              [api('issues/7/comments?per_page=100&page=1')]: jsonResponse([selfReview]),
+            }),
             log: () => {},
           }),
           /eligible or owner-nominated/
@@ -431,6 +442,7 @@ test('entry point paginates owner nomination comments', async () => {
     body: 'Reviewer nomination: Gemini 4 Argon',
   };
   const routes = {
+    [api('pulls/7')]: jsonResponse(eventPr),
     [api('issues/7')]: openIssue(),
     [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(['Change fixture\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']),
     [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
@@ -449,6 +461,7 @@ test('entry point allows documentation-only changes but rejects executable paths
   const eventPr = { ...pr, changed_files: 2, body: fullBody('Not required (documentation-only)') };
   const { dir, env } = fixtureEnv(eventPr);
   const baseRoutes = {
+    [api('pulls/7')]: jsonResponse(eventPr),
     [api('issues/7')]: openIssue(),
     [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(['Docs fixture\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']),
   };
@@ -505,6 +518,7 @@ test('entry point accepts an owner waiver recorded on the linked issue but not a
     ].join('\n'),
   };
   const baseRoutes = {
+    [api('pulls/7')]: jsonResponse(eventPr),
     [api('issues/8')]: issueData,
     [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(['Change fixture\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']),
     [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
@@ -541,6 +555,7 @@ test('entry point enforces test promotion without a manifest and bound productio
   const testEvent = { ...pr, head: { ...pr.head, ref: 'dev' }, base: { ref: 'test' }, body: fullBody(prUrl + '#issuecomment-2234') };
   const { dir, env } = fixtureEnv(testEvent);
   const testRoutes = {
+    [api('pulls/7')]: jsonResponse(testEvent),
     [api('issues/7')]: openIssue(),
     [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
     [api('issues/comments/2234')]: jsonResponse({
@@ -575,6 +590,7 @@ test('entry point enforces test promotion without a manifest and bound productio
     };
     const compareRoute = api('compare/' + head + '...release-manifests');
     const prodRoutes = {
+      [api('pulls/7')]: jsonResponse(prodEvent),
       [api('issues/7')]: openIssue(),
       [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
       [api('issues/comments/3234')]: jsonResponse(ownerReview),
@@ -594,6 +610,7 @@ test('entry point enforces test promotion without a manifest and bound productio
           () => run({
             env: docsOnlyEnv.env,
             fetchImpl: routeFetch({
+              [api('pulls/7')]: jsonResponse(docsOnlyProdEvent),
               [api('issues/7')]: openIssue(),
               [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
             }),
@@ -637,6 +654,149 @@ test('entry point enforces test promotion without a manifest and bound productio
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('engineering evidence workflow keeps draft metadata distinct and runs untrusted code read-only', () => {
+  const workflow = readFileSync('.github/workflows/engineering.yml', 'utf8');
+  assert.match(workflow, /on:\n  pull_request:\n/);
+  assert.doesNotMatch(workflow, /pull_request_target/);
+  assert.match(workflow, /name: \$\{\{ github\.event\.pull_request\.draft && 'Draft metadata \(not review evidence\)' \|\| 'Engineering evidence' \}\}/);
+  assert.match(workflow, /permissions:\n  contents: read\n  issues: read\n  pull-requests: read\n/);
+  assert.doesNotMatch(workflow, /^\s*[a-z-]+:\s*write\s*$/m);
+  assert.doesNotMatch(workflow, /write-all/);
+  assert.match(workflow, /persist-credentials: false/);
+  assert.doesNotMatch(workflow, /\$\{\{\s*secrets\./);
+  assert.match(workflow, /GITHUB_TOKEN: \$\{\{ github\.token \}\}/);
+});
+
+test('draft metadata feedback is separate from current review evidence', async () => {
+  const draftPr = { ...pr, draft: true, body: fullBody('pending') };
+  const { dir, env } = fixtureEnv(draftPr);
+  const logs = [];
+  try {
+    await run({
+      env,
+      fetchImpl: routeFetch({
+        [api('pulls/7')]: jsonResponse(draftPr),
+        [api('issues/7')]: openIssue(),
+        [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(['Draft fixture\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']),
+      }),
+      log: line => logs.push(line),
+    });
+    assert.match(logs.join('\n'), /Draft metadata checked\. Not review evidence\./);
+    assert.doesNotMatch(logs.join('\n'), /Review reference checked/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('old draft events and changed revisions are rejected on an unchanged SHA', async () => {
+  const draftEvent = { ...pr, draft: true, body: fullBody('pending') };
+  const liveReady = { ...pr, draft: false, body: fullBody(prUrl + '#issuecomment-1234') };
+  const oldDraft = fixtureEnv(draftEvent);
+  try {
+    await assert.rejects(
+      () => run({ env: oldDraft.env, fetchImpl: routeFetch({ [api('pulls/7')]: jsonResponse(liveReady) }), log: () => {} }),
+      /draft state changed since this event/
+    );
+  } finally {
+    rmSync(oldDraft.dir, { recursive: true, force: true });
+  }
+
+  const readyEvent = { ...pr, body: fullBody(prUrl + '#issuecomment-1234') };
+  const liveDraft = { ...readyEvent, draft: true, body: fullBody('pending') };
+  const newDraft = fixtureEnv(readyEvent);
+  try {
+    await assert.rejects(
+      () => run({ env: newDraft.env, fetchImpl: routeFetch({ [api('pulls/7')]: jsonResponse(liveDraft) }), log: () => {} }),
+      /draft state changed since this event/
+    );
+  } finally {
+    rmSync(newDraft.dir, { recursive: true, force: true });
+  }
+
+  const movedHead = { ...readyEvent, head: { ...readyEvent.head, sha: 'c'.repeat(40) } };
+  const changed = fixtureEnv(readyEvent);
+  try {
+    await assert.rejects(
+      () => run({ env: changed.env, fetchImpl: routeFetch({ [api('pulls/7')]: jsonResponse(movedHead) }), log: () => {} }),
+      /head changed since this event/
+    );
+  } finally {
+    rmSync(changed.dir, { recursive: true, force: true });
+  }
+
+  const movedBase = { ...readyEvent, base: { ref: 'test' } };
+  const baseChanged = fixtureEnv(readyEvent);
+  try {
+    await assert.rejects(
+      () => run({ env: baseChanged.env, fetchImpl: routeFetch({ [api('pulls/7')]: jsonResponse(movedBase) }), log: () => {} }),
+      /base changed since this event/
+    );
+  } finally {
+    rmSync(baseChanged.dir, { recursive: true, force: true });
+  }
+});
+
+test('withdrawn or deleted review evidence is refused on an unchanged SHA', async () => {
+  const eventPr = { ...pr, body: fullBody(prUrl + '#issuecomment-1234') };
+  const { dir, env } = fixtureEnv(eventPr);
+  const withdrawn = { ...review, body: review.body.replace('Verdict: Ready', 'Verdict: Changes needed') };
+  const base = {
+    [api('pulls/7')]: jsonResponse(eventPr),
+    [api('issues/7')]: openIssue(),
+    [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(['Change fixture\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']),
+    [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
+    [api('issues/7/comments?per_page=100&page=1')]: jsonResponse([]),
+  };
+  try {
+    await assert.rejects(
+      () => run({ env, fetchImpl: routeFetch({ ...base, [api('issues/comments/1234')]: jsonResponse(withdrawn) }), log: () => {} }),
+      /Expected values|Verdict|Ready/i
+    );
+    await assert.rejects(
+      () => run({ env, fetchImpl: routeFetch({ ...base, [api('issues/comments/1234')]: errorResponse(404) }), log: () => {} }),
+      /GitHub read failed: 404/
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('superseded review evidence uses the current pull request body on an unchanged SHA', async () => {
+  const staleEvent = { ...pr, body: fullBody(prUrl + '#issuecomment-1234') };
+  const current = { ...pr, body: fullBody(prUrl + '#issuecomment-5678') };
+  const { dir, env } = fixtureEnv(staleEvent);
+  const superseded = { ...review, body: review.body.replace('Verdict: Ready', 'Verdict: Changes needed') };
+  const routes = {
+    [api('pulls/7')]: jsonResponse(current),
+    [api('issues/7')]: openIssue(),
+    [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(['Change fixture\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']),
+    [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
+    [api('issues/comments/1234')]: jsonResponse(review),
+    [api('issues/comments/5678')]: jsonResponse({ ...superseded, id: 5678 }),
+    [api('issues/7/comments?per_page=100&page=1')]: jsonResponse([]),
+  };
+  try {
+    await assert.rejects(
+      () => run({ env, fetchImpl: routeFetch(routes), log: () => {} }),
+      /Expected values|Verdict|Ready/i
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an untrusted account claiming Owner is refused on production', () => {
+  const manifestUrl = 'https://github.com/' + repo + '/blob/' + head + '/releases/v0.1.0.json';
+  const prodPr = { ...pr, head: { ...pr.head, ref: 'test' }, base: { ref: 'main' }, body: body + '\nRelease: v0.1.0\nManifest: ' + manifestUrl };
+  const claim = {
+    ...review,
+    user: { id: 1 },
+    author_association: 'COLLABORATOR',
+    body: 'Reviewer: Owner\nRevision: ' + head + '\nVerdict: Ready\nRelease: v0.1.0\nManifest: ' + manifestUrl + '\nCandidate: ' + head,
+  };
+  assert.throws(() => checkReview(claim, prodPr), /trusted repository maintainer/);
 });
 
 function git(cwd, args) {
