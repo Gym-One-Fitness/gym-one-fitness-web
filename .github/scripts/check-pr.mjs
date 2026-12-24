@@ -213,6 +213,7 @@ export async function run({ env = process.env, fetchImpl = fetch, log = console.
   const files = await get('pulls/' + pr.number + '/files?per_page=100');
   const changedPaths = files.flatMap(file => [file.filename, file.previous_filename].filter(Boolean));
   if (review === 'Not required (documentation-only)') {
+    assert.notEqual(pr.base.ref, 'main', 'Documentation-only exemption cannot replace production owner approval');
     assert.equal(files.length, pr.changed_files, 'Refresh the changed file list');
     assert.ok(isDocumentationOnly(changedPaths), 'Documentation-only exemption applies only to non-executable documentation');
     log('Documentation-only exemption checked. Confirm the changes contain no executable behaviour before merging.');

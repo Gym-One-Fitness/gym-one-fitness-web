@@ -578,6 +578,27 @@ test('entry point enforces test promotion without a manifest and bound productio
     try {
       await run({ env: prodEnv.env, fetchImpl: routeFetch(prodRoutes), log: () => {} });
 
+      const docsOnlyProdEvent = {
+        ...prodEvent,
+        body: fullBody('Not required (documentation-only)', '\nRelease: v0.1.0\nManifest: ' + manifestUrl),
+      };
+      const docsOnlyEnv = fixtureEnv(docsOnlyProdEvent);
+      try {
+        await assert.rejects(
+          () => run({
+            env: docsOnlyEnv.env,
+            fetchImpl: routeFetch({
+              [api('issues/7')]: openIssue(),
+              [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
+            }),
+            log: () => {},
+          }),
+          /cannot replace production owner approval/
+        );
+      } finally {
+        rmSync(docsOnlyEnv.dir, { recursive: true, force: true });
+      }
+
       const wrongManifest = {
         ...prodRoutes,
         [api('contents/releases/v0.1.0.json?ref=' + head)]: jsonResponse({ release: 'v0.1.0', frozen: { web: 'b'.repeat(40) } }),
@@ -686,6 +707,12 @@ test('local pre-push guard accepts a valid issue branch and rejects unsafe pushe
     const lowercase = git(work, ['push', 'origin', 'chore/62-example']);
     assert.notEqual(lowercase.status, 0);
     assert.match(lowercase.stderr, /missing or duplicate AI-Audit trailer/);
+
+    gitOk(work, ['checkout', '-b', 'chore/63-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Continuation line\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode\n  continued line']);
+    const continuation = git(work, ['push', 'origin', 'chore/63-example']);
+    assert.notEqual(continuation.status, 0);
+    assert.match(continuation.stderr, /final block must contain only trailers/);
 
     const deletion = git(work, ['push', 'origin', '--delete', 'chore/56-example']);
     assert.notEqual(deletion.status, 0);
