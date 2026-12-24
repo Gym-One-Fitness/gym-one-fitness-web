@@ -8,19 +8,19 @@ export function PortalPlaceholder({ portal: portalKey }: { portal: PortalKey }) 
   return (
     <section
       aria-labelledby="placeholder-heading"
-      className="rounded-xl border border-border bg-card p-6 text-card-foreground"
+      className="rounded-lg border border-border bg-surface p-4 text-text sm:p-6"
     >
-      <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-        <Clock3 aria-hidden="true" className="size-4" />
+      <div className="type-hint flex items-center gap-2 font-medium text-muted">
+        <Clock3 aria-hidden="true" className="size-4 shrink-0" />
         Placeholder content
       </div>
-      <h2 id="placeholder-heading" className="mt-3 text-xl font-semibold tracking-tight">
+      <h2 id="placeholder-heading" className="type-label mt-3 text-text">
         Planned areas
       </h2>
-      <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-        This scaffold contains no operational forms, API requests or real customer data.
+      <p className="type-body mt-2 max-w-2xl text-muted">
+        No operational forms, API requests or real customer data are connected in this scaffold.
       </p>
-      <ul className="mt-4 list-disc space-y-2 pl-5 text-sm text-foreground">
+      <ul className="type-body mt-4 list-disc space-y-2 pl-5 text-text">
         {portal.plannedAreas.map((area) => (
           <li key={area}>{area}</li>
         ))}

@@ -1,6 +1,6 @@
 # Gym One Fitness · Web
 
-Next.js App Router scaffold for the internal web portal shell. The app is a fictional internal preview for the v0.1 Foundation milestone. It is not connected to sign-in, the shared API or production data, and it does not change the live public website.
+Next.js App Router scaffold for the internal web portal shell. The app is a fictional internal preview for the v0.1 Foundation milestone. It is not connected to sign-in, the shared API or production data, and it does not change the live public website. A fictional, non-submitting form and retry preview on `/account` demonstrate component behaviour and validation without making network requests or storing data.
 
 | Route on `gymonefitness.co.uk` | Current scaffold | Planned use |
 | --- | --- | --- |
@@ -59,15 +59,30 @@ npm run start
 
 Provide the environment variables through `.env.local` or the process environment before building and starting. The production build uses the same required configuration validation.
 
+## Shared design and accessibility
+
+The proposed foundation tokens from [docs #5](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/issues/5) are copied to `src/ui/tokens.json` from `design/tokens.json` and mapped to CSS variables in `src/app/globals.css`. The palette follows the system light/dark appearance; type, spacing, 48px interaction targets and the 3px focus ring with a 3px offset use the shared token names. Brand approval and docs #5 remain open.
+
+Reusable components in `src/components` implement the foundation behaviour:
+
+- `PortalNavigation` shows the current destination with `aria-current="page"`, a check icon and a bold label, and wraps on narrow screens.
+- `SkipLink` and `RouteFocusManager` provide a skip link to `#main-content`, move focus to the destination heading after client-side navigation, and leave initial page focus alone.
+- `Button` exposes visible labels, busy/disabled states, 48px minimum targets and a non-colour busy indicator.
+- `TextField` keeps labels above inputs, links hints and errors with `aria-describedby`, exposes `aria-invalid` and announces validation errors with `role="alert"`.
+- `StatusMessage` announces loading, success and error states politely or assertively, hides decorative icons and supports an accessible retry action. The retry preview moves focus to the result heading when the action is replaced.
+- `AccessibilityPreview` on `/account` contains only fictional data and local client-side validation using React Hook Form and Zod. It never calls the API or stores input.
+
+At 200% text size and a 320px viewport the shell wraps without horizontal scrolling. Automated checks cover token contrast, 48px targets, focus rings, keyboard navigation, validation and retry announcements; record browser and assistive-technology checks separately.
+
 ## Checks
 
 | Command | Purpose |
 | --- | --- |
 | `npm run lint` | ESLint with the Next.js Core Web Vitals and TypeScript rules |
 | `npm run typecheck` | TypeScript check without emitting files |
-| `npm test` | Vitest route, configuration and state tests with React Testing Library |
+| `npm test` | Vitest token/contrast, component, configuration and route tests with React Testing Library |
 | `npm run test:watch` | Vitest in watch mode |
-| `npm run test:e2e` | Playwright smoke tests against the development server |
+| `npm run test:e2e` | Playwright keyboard, focus, responsive, theme, form and route smoke tests |
 | `npm run check` | Lint, typecheck and unit tests |
 | `npm run build` | Production build |
 
@@ -78,20 +93,21 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The Playwright configuration loads the fictional `.env.example` values for its development server and checks direct navigation to every portal, back navigation, the 404 fallback and the absence of forms. Vitest covers server configuration validation plus the loading, error and not-found states.
+The Playwright configuration loads the fictional `.env.example` values for its development server and checks direct navigation to every portal, back navigation, the 404 fallback, keyboard-only navigation and focus, light/dark appearance, 320px/200% text reflow, the fictional form validation and retry feedback. Vitest covers server configuration validation, shared token contrast, components, loading/error/not-found states and route focus management.
 
 ## Project structure
 
 - `src/app` — App Router layout, directory page, loading/error/not-found states and the four portal layouts and pages.
-- `src/components` — shared portal shell, placeholder content and the shadcn/ui-style button primitive.
+- `src/components` — shared portal shell, navigation, skip link, focus manager, accessibility preview and shadcn/ui-style primitives (`button`, `text-field`, `status-message`).
 - `src/lib` — portal route definitions and the `cn` utility.
 - `src/config` — required server environment validation.
+- `src/ui` — shared design tokens copied from the docs design proposal.
 - `tests/unit` — Vitest and React Testing Library tests.
-- `tests/e2e` — Playwright direct-navigation smoke tests.
+- `tests/e2e` — Playwright keyboard, accessibility, responsive and direct-navigation tests.
 
 ## Scope and limitations
 
-This scaffold has no sign-in flow, generated API client, operational forms, persistent data or deployment workflow. Those belong to follow-up tickets: responsive component work in #3, OIDC and generated account client in #4, and automated checks with staging deployment in #5. Keep all sample content fictional.
+This scaffold has no real sign-in flow, generated API client, persistent data or deployment workflow. The form and retry controls on `/account` are fictional component previews only. Those follow-ups belong to tickets #4 and #5. Keep all sample content fictional. Documentation-only design decisions from docs #5 and manual screen-reader checks remain separate from automated tests.
 
 ## Rights and permissions
 

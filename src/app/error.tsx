@@ -14,15 +14,18 @@ export default function ErrorPage({
   return (
     <main
       id="main-content"
-      className="mx-auto flex min-h-screen max-w-3xl flex-col items-start justify-center px-6 py-12"
+      tabIndex={-1}
+      className="mx-auto flex min-h-screen max-w-3xl flex-col items-start justify-center px-4 py-12 sm:px-6"
     >
-      <p className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
-        Something went wrong
-      </p>
-      <h1 className="mt-2 text-3xl font-semibold tracking-tight">
+      <p className="type-hint font-medium uppercase tracking-wide text-muted">Something went wrong</p>
+      <h1
+        id="main-heading"
+        tabIndex={-1}
+        className="type-heading mt-2 text-text focus:outline-none"
+      >
         We could not load this portal view
       </h1>
-      <p className="mt-3 text-base text-muted-foreground">
+      <p className="type-body mt-3 text-muted">
         No account data was changed. Retry the view or return to the portal directory.
       </p>
       <div className="mt-6 flex flex-wrap gap-3">

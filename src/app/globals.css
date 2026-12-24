@@ -2,61 +2,66 @@
 
 :root {
   color-scheme: light;
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --card: #ffffff;
-  --card-foreground: #0f172a;
-  --primary: #0f4c5c;
-  --primary-foreground: #f8fafc;
-  --secondary: #e2e8f0;
-  --secondary-foreground: #0f172a;
-  --muted: #f1f5f9;
-  --muted-foreground: #475569;
-  --accent: #e8f1f2;
-  --accent-foreground: #0f172a;
-  --border: #cbd5e1;
-  --input: #cbd5e1;
-  --ring: #0f4c5c;
+  --canvas: #f6f8f9;
+  --surface: #ffffff;
+  --text: #14252d;
+  --muted: #455963;
+  --border: #657781;
+  --action: #006653;
+  --pressed: #004d3d;
+  --on-action: #ffffff;
+  --error: #aa2334;
+  --focus: #1754bd;
+  --space-xs: 0.25rem;
+  --space-sm: 0.5rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2rem;
+  --target-min: 48px;
+  --focus-width: 3px;
+  --focus-offset: 3px;
+  --type-heading-size: 1.75rem;
+  --type-heading-line: 2.25rem;
+  --type-heading-weight: 700;
+  --type-body-size: 1rem;
+  --type-body-line: 1.5rem;
+  --type-body-weight: 400;
+  --type-label-size: 1rem;
+  --type-label-line: 1.5rem;
+  --type-label-weight: 600;
+  --type-hint-size: 0.875rem;
+  --type-hint-line: 1.25rem;
+  --type-hint-weight: 400;
   --radius: 0.75rem;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --background: #0b1120;
-    --foreground: #f1f5f9;
-    --card: #111827;
-    --card-foreground: #f1f5f9;
-    --primary: #7dd3e0;
-    --primary-foreground: #082f37;
-    --secondary: #1e293b;
-    --secondary-foreground: #f1f5f9;
-    --muted: #1e293b;
-    --muted-foreground: #cbd5e1;
-    --accent: #1f3a44;
-    --accent-foreground: #f1f5f9;
-    --border: #334155;
-    --input: #334155;
-    --ring: #7dd3e0;
+    --canvas: #0d171c;
+    --surface: #19282f;
+    --text: #f6fafb;
+    --muted: #b5c8d1;
+    --border: #869da8;
+    --action: #62e3bf;
+    --pressed: #45c7a6;
+    --on-action: #092821;
+    --error: #ff9fa9;
+    --focus: #faca63;
   }
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-text: var(--text);
   --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
   --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
+  --color-action: var(--action);
+  --color-pressed: var(--pressed);
+  --color-on-action: var(--on-action);
+  --color-error: var(--error);
+  --color-focus: var(--focus);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -69,9 +74,70 @@
     border-color: var(--border);
   }
 
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
-    background: var(--background);
-    color: var(--foreground);
+    background: var(--canvas);
+    color: var(--text);
     font-family: var(--font-sans);
+    font-size: var(--type-body-size);
+    font-weight: var(--type-body-weight);
+    line-height: var(--type-body-line);
+    overflow-wrap: anywhere;
+  }
+
+  :where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+    outline: var(--focus-width) solid var(--focus);
+    outline-offset: var(--focus-offset);
+  }
+
+  @media (forced-colors: active) {
+    :where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+      outline-color: Highlight;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .type-heading {
+    font-size: var(--type-heading-size);
+    font-weight: var(--type-heading-weight);
+    line-height: var(--type-heading-line);
+  }
+
+  .type-body {
+    font-size: var(--type-body-size);
+    font-weight: var(--type-body-weight);
+    line-height: var(--type-body-line);
+  }
+
+  .type-label {
+    font-size: var(--type-label-size);
+    font-weight: var(--type-label-weight);
+    line-height: var(--type-label-line);
+  }
+
+  .type-hint {
+    font-size: var(--type-hint-size);
+    font-weight: var(--type-hint-weight);
+    line-height: var(--type-hint-line);
+  }
+
+  .min-target {
+    min-height: var(--target-min);
+    min-width: var(--target-min);
   }
 }
