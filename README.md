@@ -20,7 +20,7 @@ Use Next.js App Router, React and TypeScript with Tailwind CSS, shadcn/ui conven
 
 ## Requirements
 
-- Node.js 22 or newer
+- Node.js 22.13 or newer
 - npm 10 or newer (the repository commits `package-lock.json`)
 - No production credentials or real customer, health or payment information
 

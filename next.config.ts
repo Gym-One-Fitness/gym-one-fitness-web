@@ -5,6 +5,10 @@ import { parseServerEnv } from "./src/config/env";
 parseServerEnv();
 
 const nextConfig: NextConfig = {
+  agentRules: false,
+  experimental: {
+    agentUpgrade: false,
+  },
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
