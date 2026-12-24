@@ -103,6 +103,9 @@ test('commit audit and agent trailers must be exact and in the trailer block', (
   assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent: ', audit));
   assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode\nprose line', audit));
   assert.throws(() => checkCommit('Reserve checks\n\nprose line\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nai-audit: ' + audit + '\nai-agent: OpenCode', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAi-Audit: AI-2026-0038\nAI-Agent: OpenCode', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode\nai-agent: Other', audit));
   assert.throws(() => checkCommit('Reserve checks\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode', audit));
   assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent: One\nAI-Agent: Two', audit));
 });
@@ -713,6 +716,18 @@ test('local pre-push guard accepts a valid issue branch and rejects unsafe pushe
     const continuation = git(work, ['push', 'origin', 'chore/63-example']);
     assert.notEqual(continuation.status, 0);
     assert.match(continuation.stderr, /final block must contain only trailers/);
+
+    gitOk(work, ['checkout', '-b', 'chore/64-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Mixed case audit\n\nAI-Audit: ' + audit + '\nAi-Audit: AI-2026-0038\nAI-Agent: OpenCode']);
+    const mixedAudit = git(work, ['push', 'origin', 'chore/64-example']);
+    assert.notEqual(mixedAudit.status, 0);
+    assert.match(mixedAudit.stderr, /missing or duplicate AI-Audit trailer/);
+
+    gitOk(work, ['checkout', '-b', 'chore/65-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Mixed case agent\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode\nai-agent: Other']);
+    const mixedAgent = git(work, ['push', 'origin', 'chore/65-example']);
+    assert.notEqual(mixedAgent.status, 0);
+    assert.match(mixedAgent.stderr, /missing or duplicate AI-Agent trailer/);
 
     const deletion = git(work, ['push', 'origin', '--delete', 'chore/56-example']);
     assert.notEqual(deletion.status, 0);
