@@ -101,8 +101,14 @@ test('commit audit and agent trailers must be exact and in the trailer block', (
   assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: AI-2026-0038\nAI-Agent: OpenCode', audit));
   assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Audit: AI-2026-0038\nAI-Agent: OpenCode', audit));
   assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent: ', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent:OpenCode', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent:   ', audit));
   assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode\nprose line', audit));
   assert.throws(() => checkCommit('Reserve checks\n\nprose line\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode\nSigned-off-by: B\nTrailing prose in final block.', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nai-audit: ' + audit + '\nai-agent: OpenCode', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAi-Audit: AI-2026-0038\nAI-Agent: OpenCode', audit));
+  assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode\nai-agent: Other', audit));
   assert.throws(() => checkCommit('Reserve checks\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode', audit));
   assert.throws(() => checkCommit('Reserve checks\n\nAI-Audit: ' + audit + '\nAI-Agent: One\nAI-Agent: Two', audit));
 });
@@ -713,6 +719,42 @@ test('local pre-push guard accepts a valid issue branch and rejects unsafe pushe
     const continuation = git(work, ['push', 'origin', 'chore/63-example']);
     assert.notEqual(continuation.status, 0);
     assert.match(continuation.stderr, /final block must contain only trailers/);
+
+    gitOk(work, ['checkout', '-b', 'chore/64-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Mixed case audit\n\nAI-Audit: ' + audit + '\nAi-Audit: AI-2026-0038\nAI-Agent: OpenCode']);
+    const mixedAudit = git(work, ['push', 'origin', 'chore/64-example']);
+    assert.notEqual(mixedAudit.status, 0);
+    assert.match(mixedAudit.stderr, /missing or duplicate AI-Audit trailer/);
+
+    gitOk(work, ['checkout', '-b', 'chore/65-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Mixed case agent\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode\nai-agent: Other']);
+    const mixedAgent = git(work, ['push', 'origin', 'chore/65-example']);
+    assert.notEqual(mixedAgent.status, 0);
+    assert.match(mixedAgent.stderr, /missing or duplicate AI-Agent trailer/);
+
+    gitOk(work, ['checkout', '-b', 'chore/66-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Trailing prose in final block\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode\nSigned-off-by: B\nTrailing prose in final block.']);
+    const trailingProse = git(work, ['push', 'origin', 'chore/66-example']);
+    assert.notEqual(trailingProse.status, 0);
+    assert.match(trailingProse.stderr, /final block must contain only trailers/);
+
+    gitOk(work, ['checkout', '-b', 'chore/67-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'No space after colon\n\nAI-Audit: ' + audit + '\nAI-Agent:OpenCode']);
+    const noSpace = git(work, ['push', 'origin', 'chore/67-example']);
+    assert.notEqual(noSpace.status, 0);
+    assert.match(noSpace.stderr, /final block must contain only trailers/);
+
+    gitOk(work, ['checkout', '-b', 'chore/68-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Missing audit\n\nAI-Agent: OpenCode']);
+    const noAudit = git(work, ['push', 'origin', 'chore/68-example']);
+    assert.notEqual(noAudit.status, 0);
+    assert.match(noAudit.stderr, /missing or duplicate AI-Audit trailer/);
+
+    gitOk(work, ['checkout', '-b', 'chore/69-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Duplicate audit\n\nAI-Audit: ' + audit + '\nAI-Audit: AI-2026-0038\nAI-Agent: OpenCode']);
+    const duplicateAudit = git(work, ['push', 'origin', 'chore/69-example']);
+    assert.notEqual(duplicateAudit.status, 0);
+    assert.match(duplicateAudit.stderr, /missing or duplicate AI-Audit trailer/);
 
     const deletion = git(work, ['push', 'origin', '--delete', 'chore/56-example']);
     assert.notEqual(deletion.status, 0);
