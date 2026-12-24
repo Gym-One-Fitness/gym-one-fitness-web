@@ -18,6 +18,7 @@ const portalScenarios = [
     title: "Customer account",
     href: "/account",
     area: "Membership and plan details",
+    hasPreviewForm: true,
     render: () => (
       <AccountLayout>
         <AccountPage />
@@ -29,6 +30,7 @@ const portalScenarios = [
     title: "Trainer portal",
     href: "/trainer",
     area: "Programme and template planning",
+    hasPreviewForm: false,
     render: () => (
       <TrainerLayout>
         <TrainerPage />
@@ -40,6 +42,7 @@ const portalScenarios = [
     title: "Staff portal",
     href: "/staff",
     area: "Membership verification and check-in",
+    hasPreviewForm: false,
     render: () => (
       <StaffLayout>
         <StaffPage />
@@ -51,6 +54,7 @@ const portalScenarios = [
     title: "Administration portal",
     href: "/admin",
     area: "Staff and trainer onboarding",
+    hasPreviewForm: false,
     render: () => (
       <AdminLayout>
         <AdminPage />
@@ -67,7 +71,7 @@ describe("portal routes", () => {
       screen.getByRole("heading", { level: 1, name: "Gym One Fitness web portal shell" }),
     ).toBeInTheDocument();
     for (const portal of PORTALS) {
-      expect(screen.getByRole("link", { name: `Open ${portal.title} portal` })).toHaveAttribute(
+      expect(screen.getByRole("link", { name: `Open ${portal.title}` })).toHaveAttribute(
         "href",
         portal.href,
       );
@@ -90,8 +94,16 @@ describe("portal routes", () => {
       expect(screen.getByRole("heading", { level: 2, name: "Planned areas" })).toBeInTheDocument();
       expect(screen.getByText(scenario.area)).toBeInTheDocument();
       expect(screen.getByText(/no operational forms, API requests or real customer data/i)).toBeInTheDocument();
-      expect(container.querySelectorAll("form")).toHaveLength(0);
-      expect(container.querySelectorAll("input, textarea, select")).toHaveLength(0);
+      expect(container.querySelectorAll("form")).toHaveLength(scenario.hasPreviewForm ? 1 : 0);
+      expect(container.querySelectorAll("input, textarea, select")).toHaveLength(
+        scenario.hasPreviewForm ? 1 : 0,
+      );
+
+      if (scenario.hasPreviewForm) {
+        expect(screen.getByLabelText("Email address")).toHaveAttribute("type", "email");
+        expect(container.querySelectorAll('input[type="password"]')).toHaveLength(0);
+        expect(screen.getByRole("button", { name: "Preview sign-in" })).toBeInTheDocument();
+      }
     });
   }
 });

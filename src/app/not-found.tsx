@@ -7,11 +7,14 @@ export default function NotFound() {
   return (
     <main
       id="main-content"
-      className="mx-auto flex min-h-screen max-w-3xl flex-col items-start justify-center px-6 py-12"
+      tabIndex={-1}
+      className="mx-auto flex min-h-screen max-w-3xl flex-col items-start justify-center px-[16px] py-12 sm:px-6"
     >
-      <p className="text-sm font-medium uppercase tracking-wide text-muted-foreground">404</p>
-      <h1 className="mt-2 text-3xl font-semibold tracking-tight">Page not found</h1>
-      <p className="mt-3 text-base text-muted-foreground">
+      <p className="type-hint font-medium uppercase tracking-wide text-muted">404</p>
+      <h1 id="main-heading" tabIndex={-1} className="type-heading mt-2 text-text">
+        Page not found
+      </h1>
+      <p className="type-body mt-3 text-muted">
         The page you requested is not part of this internal portal scaffold.
       </p>
       <div className="mt-6">
