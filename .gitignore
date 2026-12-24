@@ -3,3 +3,11 @@
 !.env.example
 Thumbs.db
 .DS_Store
+node_modules/
+.next/
+out/
+build/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
