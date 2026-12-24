@@ -281,7 +281,7 @@ test('entry point validates a ready issue branch with a current trusted review',
     [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(['Change fixture\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']),
     [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
     [api('issues/comments/1234')]: jsonResponse(review),
-    [api('issues/7/comments?per_page=100')]: jsonResponse([]),
+    [api('issues/7/comments?per_page=100&page=1')]: jsonResponse([]),
   };
   const logs = [];
   try {
@@ -301,7 +301,7 @@ test('entry point rejects stale review evidence and keeps draft success distinct
     [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(['Change fixture\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']),
     [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
     [api('issues/comments/1234')]: jsonResponse(staleReview),
-    [api('issues/7/comments?per_page=100')]: jsonResponse([]),
+    [api('issues/7/comments?per_page=100&page=1')]: jsonResponse([]),
   };
   try {
     await assert.rejects(() => run({ env, fetchImpl: routeFetch(routes), log: () => {} }), /stale/);
@@ -343,7 +343,7 @@ test('entry point validates every pull request commit across pages', async () =>
   }
 });
 
-test('entry point rejects self-nominated reviewers and accepts a trusted PR body nomination', async () => {
+test('entry point rejects self-nominated reviewers and accepts pre-review comment nominations', async () => {
   const selfReview = {
     ...review,
     id: 1234,
@@ -356,30 +356,86 @@ test('entry point rejects self-nominated reviewers and accepts a trusted PR body
     [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(['Change fixture\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']),
     [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
     [api('issues/comments/1234')]: jsonResponse(selfReview),
-    [api('issues/7/comments?per_page=100')]: jsonResponse([selfReview]),
+    [api('issues/7/comments?per_page=100&page=1')]: jsonResponse([selfReview]),
   };
   try {
     await assert.rejects(() => run({ env: selfEnv.env, fetchImpl: routeFetch(selfRoutes), log: () => {} }), /eligible or owner-nominated/);
 
+    const nomination = {
+      id: 4321,
+      user: { id: 55795965 },
+      created_at: '2026-12-24T08:30:00Z',
+      updated_at: '2026-12-24T08:30:00Z',
+      body: 'Reviewer nomination: Gemini 4 Argon',
+    };
     const nominatedPr = {
       ...pr,
       user: { id: 55795965 },
       created_at: '2026-12-24T08:00:00Z',
-      updated_at: '2026-12-24T08:00:00Z',
-      body: fullBody(prUrl + '#issuecomment-1234') + '\nReviewer nomination: Gemini 4 Argon',
+      updated_at: '2026-12-24T09:05:00Z',
+      body: fullBody(prUrl + '#issuecomment-1234'),
     };
     const nominatedEnv = fixtureEnv(nominatedPr);
     const nominatedRoutes = {
       ...selfRoutes,
       [api('issues/comments/1234')]: jsonResponse({ ...selfReview, body: 'Reviewer: Gemini 4 Argon\nRevision: ' + head + '\nVerdict: Ready' }),
+      [api('issues/7/comments?per_page=100&page=1')]: jsonResponse([selfReview, nomination]),
     };
     try {
       await run({ env: nominatedEnv.env, fetchImpl: routeFetch(nominatedRoutes), log: () => {} });
+
+      const bodyOnlyPr = { ...nominatedPr, body: nominatedPr.body + '\nReviewer nomination: Gemini 4 Argon' };
+      const bodyOnlyEnv = fixtureEnv(bodyOnlyPr);
+      try {
+        await assert.rejects(
+          () => run({
+            env: bodyOnlyEnv.env,
+            fetchImpl: routeFetch({ ...nominatedRoutes, [api('issues/7/comments?per_page=100&page=1')]: jsonResponse([selfReview]) }),
+            log: () => {},
+          }),
+          /eligible or owner-nominated/
+        );
+      } finally {
+        rmSync(bodyOnlyEnv.dir, { recursive: true, force: true });
+      }
     } finally {
       rmSync(nominatedEnv.dir, { recursive: true, force: true });
     }
   } finally {
     rmSync(selfEnv.dir, { recursive: true, force: true });
+  }
+});
+
+test('entry point paginates owner nomination comments', async () => {
+  const eventPr = { ...pr, body: fullBody(prUrl + '#issuecomment-1234') };
+  const { dir, env } = fixtureEnv(eventPr);
+  const reviewer = { ...review, body: 'Reviewer: Gemini 4 Argon\nRevision: ' + head + '\nVerdict: Ready' };
+  const filler = Array.from({ length: 100 }, (_, index) => ({
+    id: index + 1,
+    user: { id: 1 },
+    created_at: '2026-12-24T07:00:00Z',
+    updated_at: '2026-12-24T07:00:00Z',
+    body: 'Context comment',
+  }));
+  const nomination = {
+    id: 4321,
+    user: { id: 55795965 },
+    created_at: '2026-12-24T08:30:00Z',
+    updated_at: '2026-12-24T08:30:00Z',
+    body: 'Reviewer nomination: Gemini 4 Argon',
+  };
+  const routes = {
+    [api('issues/7')]: openIssue(),
+    [api('pulls/7/commits?per_page=100&page=1')]: commitsResponse(['Change fixture\n\nAI-Audit: ' + audit + '\nAI-Agent: OpenCode']),
+    [api('pulls/7/files?per_page=100')]: jsonResponse([{ filename: 'README.md' }]),
+    [api('issues/comments/1234')]: jsonResponse(reviewer),
+    [api('issues/7/comments?per_page=100&page=1')]: jsonResponse(filler),
+    [api('issues/7/comments?per_page=100&page=2')]: jsonResponse([nomination]),
+  };
+  try {
+    await run({ env, fetchImpl: routeFetch(routes), log: () => {} });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -462,8 +518,8 @@ test('entry point accepts an owner waiver recorded on the linked issue but not a
         fetchImpl: routeFetch({
           ...baseRoutes,
           [api('issues/comments/4234')]: jsonResponse({ ...waiver, body: 'Reviewer: Independent OpenCode\nRevision: ' + head + '\nVerdict: Ready' }),
-          [api('issues/8/comments?per_page=100')]: jsonResponse([]),
-          [api('issues/7/comments?per_page=100')]: jsonResponse([]),
+          [api('issues/8/comments?per_page=100&page=1')]: jsonResponse([]),
+          [api('issues/7/comments?per_page=100&page=1')]: jsonResponse([]),
         }),
         log: () => {},
       }),
@@ -485,7 +541,7 @@ test('entry point enforces test promotion without a manifest and bound productio
       ...review,
       body: 'Reviewer: GPT-6.3 Astra\nRevision: ' + head + '\nVerdict: Ready',
     }),
-    [api('issues/7/comments?per_page=100')]: jsonResponse([]),
+    [api('issues/7/comments?per_page=100&page=1')]: jsonResponse([]),
   };
   try {
     await run({ env, fetchImpl: routeFetch(testRoutes), log: () => {} });
@@ -624,6 +680,12 @@ test('local pre-push guard accepts a valid issue branch and rejects unsafe pushe
     const badAudit = git(work, ['push', 'origin', 'chore/58-example']);
     assert.notEqual(badAudit.status, 0);
     assert.match(badAudit.stderr, /missing or invalid audit ID/);
+
+    gitOk(work, ['checkout', '-b', 'chore/62-example', 'dev']);
+    gitOk(work, ['commit', '--allow-empty', '-m', 'Lowercase trailers\n\nai-audit: ' + audit + '\nai-agent: OpenCode']);
+    const lowercase = git(work, ['push', 'origin', 'chore/62-example']);
+    assert.notEqual(lowercase.status, 0);
+    assert.match(lowercase.stderr, /missing or duplicate AI-Audit trailer/);
 
     const deletion = git(work, ['push', 'origin', '--delete', 'chore/56-example']);
     assert.notEqual(deletion.status, 0);

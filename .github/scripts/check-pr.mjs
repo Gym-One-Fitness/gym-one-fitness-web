@@ -191,15 +191,18 @@ export async function run({ env = process.env, fetchImpl = fetch, log = console.
     if (!response.ok) throw Error('GitHub read failed: ' + response.status);
     return response.json();
   }
+  async function getAll(path) {
+    const items = [];
+    for (let page = 1; ; page++) {
+      const batch = await get(path + '?per_page=100&page=' + page);
+      items.push(...batch);
+      if (batch.length < 100) return items;
+    }
+  }
   const issueData = await get('issues/' + issue);
   checkIssue(issueData, audit, pr.body.split('## Acceptance evidence\n')[1].split('\n## ')[0], !pr.draft);
   if (pr.base.ref === 'dev') {
-    const commits = [];
-    for (let page = 1; ; page++) {
-      const batch = await get('pulls/' + pr.number + '/commits?per_page=100&page=' + page);
-      commits.push(...batch);
-      if (batch.length < 100) break;
-    }
+    const commits = await getAll('pulls/' + pr.number + '/commits');
     assert.ok(commits.length > 0, 'Pull request needs at least one commit');
     for (const { commit } of commits) checkCommit(commit.message, audit);
   }
@@ -233,14 +236,10 @@ export async function run({ env = process.env, fetchImpl = fetch, log = console.
   let nominations = [];
   if (pr.base.ref !== 'main') {
     const [issueComments, prComments] = await Promise.all([
-      get('issues/' + issue + '/comments?per_page=100'),
-      get('issues/' + pr.number + '/comments?per_page=100'),
+      getAll('issues/' + issue + '/comments'),
+      getAll('issues/' + pr.number + '/comments'),
     ]);
-    const candidates = [issueData, ...issueComments, ...prComments];
-    if (REVIEW_POSTER_IDS.has(pr.user?.id)) {
-      candidates.push({ id: 'pr-description', user: pr.user, created_at: pr.created_at, updated_at: pr.updated_at, body: pr.body });
-    }
-    nominations = ownerNominations(candidates, comment.created_at, comment.id);
+    nominations = ownerNominations([...issueComments, ...prComments], comment.created_at, comment.id);
   }
   checkReview(comment, pr, nominations);
   if (pr.base.ref === 'main') await checkPinnedManifest(manifest, pr, release, fetchImpl, env.GITHUB_TOKEN);
