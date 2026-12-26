@@ -57,8 +57,7 @@ export function PortalShell({
         <div className="mt-8">{children}</div>
 
         <p className="type-hint mt-8 max-w-3xl text-muted">
-          This is a fictional internal preview. Sign-in, shared API data and operational
-          workflows are not connected yet.
+          This is a non-production workspace. Portal routes do not grant role or data access.
         </p>
       </main>
     </div>

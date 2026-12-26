@@ -1,15 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import AdminLayout from "@/app/admin/layout";
-import AdminPage from "@/app/admin/page";
 import AccountLayout from "@/app/account/layout";
-import AccountPage from "@/app/account/page";
+import AdminLayout from "@/app/admin/layout";
 import HomePage from "@/app/page";
 import StaffLayout from "@/app/staff/layout";
-import StaffPage from "@/app/staff/page";
 import TrainerLayout from "@/app/trainer/layout";
-import TrainerPage from "@/app/trainer/page";
+import { AccountPreviewContent } from "@/components/account-preview-content";
+import { PortalPlaceholder } from "@/components/portal-placeholder";
 import { PORTALS } from "@/lib/portals";
 
 const portalScenarios = [
@@ -21,7 +19,7 @@ const portalScenarios = [
     hasPreviewForm: true,
     render: () => (
       <AccountLayout>
-        <AccountPage />
+        <AccountPreviewContent />
       </AccountLayout>
     ),
   },
@@ -33,7 +31,7 @@ const portalScenarios = [
     hasPreviewForm: false,
     render: () => (
       <TrainerLayout>
-        <TrainerPage />
+        <PortalPlaceholder portal="trainer" />
       </TrainerLayout>
     ),
   },
@@ -45,7 +43,7 @@ const portalScenarios = [
     hasPreviewForm: false,
     render: () => (
       <StaffLayout>
-        <StaffPage />
+        <PortalPlaceholder portal="staff" />
       </StaffLayout>
     ),
   },
@@ -57,7 +55,7 @@ const portalScenarios = [
     hasPreviewForm: false,
     render: () => (
       <AdminLayout>
-        <AdminPage />
+        <PortalPlaceholder portal="admin" />
       </AdminLayout>
     ),
   },

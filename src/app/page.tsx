@@ -26,8 +26,9 @@ export default function HomePage() {
           Gym One Fitness web portal shell
         </h1>
         <p className="type-body mt-3 text-muted">
-          This fictional scaffold provides the four portal placeholders for internal testing.
-          Sign-in, API data and operational workflows are not connected yet.
+          This internal preview provides the four portal shells for testing. The customer account
+          supports local OIDC sign-in and an opaque account identifier when configured; staff,
+          trainer and administration workflows remain placeholders.
         </p>
       </header>
 
@@ -63,7 +64,7 @@ export default function HomePage() {
       </section>
 
       <p className="type-hint mt-8 max-w-3xl text-muted">
-        Placeholder routes only. Do not enter real customer, health or payment information.
+        Non-production routes. Do not enter real customer, health or payment information.
       </p>
     </main>
   );
