@@ -1,5 +1,5 @@
-import { PortalPlaceholder } from "@/components/portal-placeholder";
+import { ProtectedPortalPage } from "@/components/protected-portal-page";
 
 export default function StaffPage() {
-  return <PortalPlaceholder portal="staff" />;
+  return <ProtectedPortalPage portal="staff" />;
 }
