@@ -168,13 +168,15 @@ export async function revokeAuthorizationToken(env: ServerEnv, token: string) {
   }
 }
 
-export async function buildSignOutUrl(env: ServerEnv, idToken?: string) {
+export async function buildSignOutUrl(env: ServerEnv, idToken?: string, state?: string) {
   try {
     const config = await getOidcConfiguration(env);
     const parameters: Record<string, string> = {
       post_logout_redirect_uri: env.OIDC_POST_LOGOUT_REDIRECT_URI,
+      client_id: env.OIDC_CLIENT_ID,
     };
     if (idToken) parameters.id_token_hint = idToken;
+    if (state) parameters.state = state;
     return oidc.buildEndSessionUrl(config, parameters).toString();
   } catch {
     return null;

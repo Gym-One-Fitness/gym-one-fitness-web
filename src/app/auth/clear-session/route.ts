@@ -6,7 +6,7 @@ import { normalizeReturnTo } from "@/server/request-security";
 import { getRuntimeEnv } from "@/server/runtime";
 
 export async function GET(request: NextRequest) {
-  if (request.headers.get("sec-fetch-site") === "cross-site") {
+  if (request.headers.get("sec-fetch-site") !== "same-origin") {
     return new NextResponse("Forbidden", {
       status: 403,
       headers: {

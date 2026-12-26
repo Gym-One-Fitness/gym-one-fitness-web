@@ -4,6 +4,7 @@ import { parseServerEnv } from "@/config/env";
 import {
   hasTrustedOrigin,
   normalizeReturnTo,
+  requestOrigin,
   sessionCookieOptions,
   transactionCookieOptions,
   verifyCsrf,
@@ -39,6 +40,38 @@ describe("request security helpers", () => {
     expect(verifyCsrf("fictional-csrf", "other")).toBe(false);
     expect(verifyCsrf(undefined, "fictional-csrf")).toBe(false);
     expect(verifyCsrf("fictional-csrf", null)).toBe(false);
+  });
+
+  it("derives the request origin from Host and rejects mismatched forwarded hosts", () => {
+    const trusted = new Request("http://localhost:3000/oidc/callback", {
+      headers: { host: "localhost:3000" },
+    });
+    expect(requestOrigin(trusted)).toBe("http://localhost:3000");
+
+    const proxied = new Request("http://localhost:3000/oidc/callback", {
+      headers: {
+        host: "localhost:3000",
+        "x-forwarded-host": "localhost:3000",
+        "x-forwarded-proto": "https",
+      },
+    });
+    expect(requestOrigin(proxied)).toBe("https://localhost:3000");
+
+    const spoofedHost = new Request("http://localhost:3000/oidc/callback", {
+      headers: {
+        host: "attacker.example",
+        "x-forwarded-host": "localhost:3000",
+      },
+    });
+    expect(requestOrigin(spoofedHost)).toBeNull();
+
+    const mismatchedForwardedHost = new Request("http://localhost:3000/oidc/callback", {
+      headers: {
+        host: "localhost:3000",
+        "x-forwarded-host": "attacker.example",
+      },
+    });
+    expect(requestOrigin(mismatchedForwardedHost)).toBeNull();
   });
 
   it("sets host-only, Secure, HttpOnly, SameSite cookies with scoped paths", () => {

@@ -311,6 +311,17 @@ test("invalid, replayed or expired callbacks and stale session cookies are rejec
   await signInAsFictionalCustomer(page);
   expect(callbackUrl).toBeTruthy();
 
+  const sessionBeforeRejectedCallback = (await page.context().cookies()).find(
+    (cookie) => cookie.name === "gym_session",
+  );
+  await page.goto("/oidc/callback?code=invalid&state=invalid");
+  await expect(page).toHaveURL(/\/account\?error=sign-in$/);
+  await expect(page.getByText("Account loaded")).toBeVisible();
+  await expect(page.getByText(accountId)).toBeVisible();
+  expect(
+    (await page.context().cookies()).find((cookie) => cookie.name === "gym_session")?.value,
+  ).toBe(sessionBeforeRejectedCallback?.value);
+
   const replayContext = await browser.newContext();
   const replayPage = await replayContext.newPage();
   const replayResponse = await replayPage.goto(callbackUrl!);
@@ -454,9 +465,16 @@ test("store unavailability during sign-out clears local state and does not claim
   try {
     await setSessionStoreAvailable(false);
     await page.getByRole("button", { name: "Sign out" }).click();
-    await expect(page).toHaveURL(/\/signed-out\?revocation=unconfirmed$/);
+    await expect(page).toHaveURL(/\/signed-out\?unconfirmed=/);
+    expect(new URL(page.url()).searchParams.get("unconfirmed")).toBe(
+      "revocation,session,identity",
+    );
     await expect(page.getByText("Signed out on this device")).toBeVisible();
-    await expect(page.getByText(/remote sign-out could not be confirmed/i)).toBeVisible();
+    await expect(
+      page.getByText(
+        /remote token revocation, server session removal and identity provider sign-out could not be confirmed/i,
+      ),
+    ).toBeVisible();
     await expect(page.getByRole("alert").filter({ hasText: "Signed out on this device" })).toBeVisible();
     expect((await context.cookies()).find((cookie) => cookie.name === "gym_session")).toBeUndefined();
     const after = await apiStats();
@@ -472,6 +490,40 @@ test("store unavailability during sign-out clears local state and does not claim
   await page.goto("/account");
   await expect(page.getByText("You’re signed out")).toBeVisible();
   await expect(page.getByRole("link", { name: "Sign in" }).first()).toBeVisible();
+  await context.close();
+});
+
+test("sign-out reports a server-session removal failure accurately after revoking the token", async ({
+  browser,
+}) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await signInAsFictionalCustomer(page);
+  const identityBefore = await identityStats();
+  const sessionsBefore = await sessionRows();
+  try {
+    await withDatabaseConnection(sessionAdminUrl!, async (client) => {
+      await client.query("REVOKE DELETE ON web.sessions FROM gym_web");
+    });
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/signed-out\?state=session$/);
+    await expect(page.getByText("Signed out on this device")).toBeVisible();
+    await expect(
+      page.getByText(/server session removal could not be confirmed/i),
+    ).toBeVisible();
+    await expect(page.getByText(/remote token revocation/i)).toHaveCount(0);
+    await expect(page.getByText(/identity provider sign-out/i)).toHaveCount(0);
+    expect((await context.cookies()).find((cookie) => cookie.name === "gym_session")).toBeUndefined();
+    const identityAfter = await identityStats();
+    expect(identityAfter.revocations - identityBefore.revocations).toBe(1);
+    expect(identityAfter.endSessionRequests - identityBefore.endSessionRequests).toBe(1);
+    expect(await sessionRows()).toBe(sessionsBefore);
+  } finally {
+    await withDatabaseConnection(sessionAdminUrl!, async (client) => {
+      await client.query("GRANT DELETE ON web.sessions TO gym_web");
+    });
+    await clearSessions();
+  }
   await context.close();
 });
 

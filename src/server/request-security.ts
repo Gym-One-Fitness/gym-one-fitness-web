@@ -14,8 +14,10 @@ export function normalizeReturnTo(value: string | null | undefined, fallback = "
 }
 
 export function requestOrigin(request: Request): string | null {
-  const host = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ?? request.headers.get("host");
+  const host = request.headers.get("host")?.trim();
   if (!host) return null;
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  if (forwardedHost && forwardedHost !== host) return null;
   const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
   const protocol = forwardedProto ?? new URL(request.url).protocol.replace(":", "");
   return `${protocol}://${host}`;

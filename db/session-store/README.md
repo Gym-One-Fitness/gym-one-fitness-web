@@ -29,3 +29,4 @@ Do not grant schema ownership, DDL, `CONNECT` on other databases or access to id
 - Customer sessions have a 30-day inactivity limit and a 90-day absolute limit. Expired rows are rejected and purged on access and on each session create/rotate.
 - Refresh is serialised per session using a PostgreSQL row lock. Replay rejection comes from the identity service's rotating refresh tokens.
 - Auth transactions are single-use, expire after 10 minutes and are bound to a hashed transaction cookie value.
+- A refresh holds a PostgreSQL connection and the session row lock during the identity provider request (bounded by the client timeout). If logout cannot reach the database or delete the row, the web app clears local cookies and reports the unconfirmed step, but a separately copied cookie can still resolve to the surviving row until expiry or operator removal.

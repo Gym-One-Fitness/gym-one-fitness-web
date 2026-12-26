@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { webOrigin } from "@/config/env";
-import { clearSessionCookies, redirectNoStore } from "@/server/http";
+import { redirectNoStore } from "@/server/http";
 import { exchangeAuthorizationCode } from "@/server/oidc";
 import {
   TRANSACTION_COOKIE,
@@ -9,6 +9,7 @@ import {
   normalizeReturnTo,
   requestOrigin,
   sessionCookieOptions,
+  transactionCookieOptions,
 } from "@/server/request-security";
 import { getRuntimeEnv, getSessionStore } from "@/server/runtime";
 import { createCsrfToken } from "@/server/session-crypto";
@@ -18,7 +19,12 @@ function rejectCallback(env: ReturnType<typeof getRuntimeEnv>, reason = "sign-in
   const response = redirectNoStore(
     new URL(`/account?error=${encodeURIComponent(reason)}`, webOrigin(env)),
   );
-  return clearSessionCookies(response);
+  response.cookies.set(TRANSACTION_COOKIE, "", {
+    ...transactionCookieOptions(),
+    maxAge: 0,
+    expires: new Date(0),
+  });
+  return response;
 }
 
 export async function GET(request: NextRequest) {

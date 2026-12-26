@@ -3,6 +3,10 @@ import type { Metadata } from "next";
 
 import { Button } from "@/components/ui/button";
 import { StatusMessage } from "@/components/ui/status-message";
+import {
+  parseSignOutWarnings,
+  signOutWarningDescription,
+} from "@/server/sign-out-state";
 
 export const metadata: Metadata = {
   title: "Signed out",
@@ -11,10 +15,14 @@ export const metadata: Metadata = {
 export default async function SignedOutPage({
   searchParams,
 }: {
-  searchParams: Promise<{ revocation?: string | string[] }>;
+  searchParams: Promise<{
+    unconfirmed?: string | string[];
+    state?: string | string[];
+  }>;
 }) {
   const params = await searchParams;
-  const unconfirmed = params.revocation === "unconfirmed";
+  const warnings = parseSignOutWarnings(params.unconfirmed, params.state);
+  const unconfirmed = warnings.length > 0;
 
   return (
     <main
@@ -30,11 +38,7 @@ export default async function SignedOutPage({
         <StatusMessage
           tone={unconfirmed ? "error" : "status"}
           title={unconfirmed ? "Signed out on this device" : "You’re signed out"}
-          description={
-            unconfirmed
-              ? "Your local session has been cleared, but remote sign-out could not be confirmed."
-              : "Sign in again to view your account."
-          }
+          description={signOutWarningDescription(warnings)}
           action={
             <Button asChild>
               <a href="/auth/sign-in?returnTo=%2Faccount">Sign in</a>

@@ -24,16 +24,26 @@ describe("OIDC callback route rejection paths", () => {
     vi.unstubAllEnvs();
   });
 
-  it("rejects a callback for an untrusted host or origin without touching the session store", async () => {
+  it("rejects a callback for an untrusted host or origin without touching the session store or existing session", async () => {
     const { GET } = await import("@/app/oidc/callback/route");
-    const request = new NextRequest("http://attacker.example/oidc/callback?code=fictional&state=fictional", {
-      headers: { host: "attacker.example" },
-    });
-    const response = await GET(request);
-    expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("http://localhost:3000/account?error=sign-in");
-    expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(response.headers.get("set-cookie")).toContain("gym_session=");
+    for (const target of [
+      new NextRequest("http://attacker.example/oidc/callback?code=fictional&state=fictional", {
+        headers: { host: "attacker.example" },
+      }),
+      new NextRequest("http://attacker.example/oidc/callback?code=fictional&state=fictional", {
+        headers: {
+          host: "attacker.example",
+          "x-forwarded-host": "localhost:3000",
+        },
+      }),
+    ]) {
+      const response = await GET(target);
+      expect(response.status).toBe(303);
+      expect(response.headers.get("location")).toBe("http://localhost:3000/account?error=sign-in");
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("set-cookie")).toContain("gym_oidc_tx=");
+      expect(response.headers.get("set-cookie")).not.toContain("gym_session=");
+    }
   });
 
   it("rejects a callback on the wrong path or with missing parameters", async () => {
@@ -66,13 +76,17 @@ describe("OIDC callback route rejection paths", () => {
 
   it("rejects cross-site clear-session requests and clears cookies only for same-origin flows", async () => {
     const { GET } = await import("@/app/auth/clear-session/route");
-    const crossSite = await GET(
-      new NextRequest("http://localhost:3000/auth/clear-session?returnTo=%2Faccount", {
-        headers: { "sec-fetch-site": "cross-site" },
-      }),
-    );
-    expect(crossSite.status).toBe(403);
-    expect(crossSite.headers.get("set-cookie")).toBeNull();
+    const rejectedHeaders: Array<Record<string, string>> = [
+      { "sec-fetch-site": "cross-site" },
+      {},
+    ];
+    for (const headers of rejectedHeaders) {
+      const rejected = await GET(
+        new NextRequest("http://localhost:3000/auth/clear-session?returnTo=%2Faccount", { headers }),
+      );
+      expect(rejected.status).toBe(403);
+      expect(rejected.headers.get("set-cookie")).toBeNull();
+    }
 
     const sameOrigin = await GET(
       new NextRequest("http://localhost:3000/auth/clear-session?returnTo=https%3A%2F%2Fattacker.example", {

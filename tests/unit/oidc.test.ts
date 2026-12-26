@@ -234,14 +234,16 @@ describe("OIDC BFF client", () => {
     ).rejects.toBeInstanceOf(OidcRefreshRejectedError);
   });
 
-  it("builds a sign-out URL with exact post-logout callback and id_token_hint", async () => {
+  it("builds a sign-out URL with exact post-logout callback, id_token_hint and optional warning state", async () => {
     const { tokens } = await authorizeAndExchange();
-    const signOut = await buildSignOutUrl(env, tokens.idToken);
+    const signOut = await buildSignOutUrl(env, tokens.idToken, "session");
     expect(signOut).not.toBeNull();
     if (!signOut) throw new Error("Sign-out URL missing");
     const url = new URL(signOut);
     expect(`${url.origin}${url.pathname}`).toBe(`${identity.url}/connect/endsession`);
     expect(url.searchParams.get("post_logout_redirect_uri")).toBe("http://localhost:3000/signed-out");
     expect(url.searchParams.get("id_token_hint")).toBe(tokens.idToken);
+    expect(url.searchParams.get("client_id")).toBe("gym-web");
+    expect(url.searchParams.get("state")).toBe("session");
   });
 });
