@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "test:e2e:hosted": "playwright test --config playwright.hosted.config.ts",
     "check": "npm run lint && npm run typecheck && npm test",
     "api:generate": "orval --config orval.config.ts",
     "verify:client": "orval --config orval.config.ts --outdated",

@@ -8,8 +8,8 @@ const webOrigin = `http://127.0.0.1:${PORT}`;
 const redirectUri = `${webOrigin}/oidc/callback`;
 const postLogoutRedirectUri = `${webOrigin}/signed-out`;
 const clientId = "gym-web";
-const clientSecret = "fictional-e2e-oidc-secret";
-const sessionKey = "fictional-e2e-session-key-with-at-least-32-chars";
+const oidcClientValue = process.env.E2E_FIXTURE_OIDC_CLIENT_VALUE ?? "fictional-e2e-oidc-value";
+const sessionValue = process.env.E2E_FIXTURE_SESSION_VALUE ?? "fictional-e2e-session-value-with-at-least-32-chars";
 
 let postgres;
 let identity;
@@ -26,7 +26,7 @@ try {
   identity = await startIdentityServer({
     port: 0,
     clientId,
-    clientSecret,
+    clientSecret: oidcClientValue,
     redirectUri,
     postLogoutRedirectUri,
   });
@@ -43,8 +43,8 @@ try {
     OIDC_CLIENT_ID: clientId,
     OIDC_REDIRECT_URI: redirectUri,
     OIDC_POST_LOGOUT_REDIRECT_URI: postLogoutRedirectUri,
-    OIDC_CLIENT_SECRET: clientSecret,
-    SESSION_KEY: sessionKey,
+    OIDC_CLIENT_SECRET: oidcClientValue,
+    SESSION_KEY: sessionValue,
     SESSION_DATABASE_URL: postgres.sessionsUrl,
     WEB_PREVIEW_MODE: "false",
     E2E_FIXTURE_API_URL: api.url,

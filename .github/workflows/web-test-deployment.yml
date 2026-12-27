@@ -1,0 +1,292 @@
+name: Web Test deployment
+
+on:
+  push:
+    branches: [test]
+  workflow_dispatch:
+    inputs:
+      rollback_digest:
+        description: Previously verified sha256 image digest to redeploy to Test
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-test-deployment
+  cancel-in-progress: false
+
+jobs:
+  quality:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/web-quality.yml
+
+  build-image:
+    if: github.event_name == 'push'
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
+      digest: ${{ steps.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Verify immutable Test revision
+        run: |
+          set -euo pipefail
+          test "${GITHUB_REF}" = "refs/heads/test"
+          printf '%s' "${GITHUB_SHA}" | grep -Eq '^[0-9a-f]{40}$'
+      - name: Build and push full-SHA image to GHCR
+        id: publish
+        env:
+          REGISTRY: ghcr.io
+          REPOSITORY: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$GHCR_TOKEN"
+          trap 'docker logout "$REGISTRY" >/dev/null 2>&1 || true' EXIT
+          repository="${REPOSITORY,,}"
+          image="${REGISTRY}/${repository}:${GITHUB_SHA}"
+          printf '%s' "$GHCR_TOKEN" | docker login "$REGISTRY" --username "$ACTOR" --password-stdin
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/${REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --tag "$image" .
+          push_output=$(docker push "$image")
+          printf '%s\n' "$push_output"
+          digest=$(printf '%s\n' "$push_output" | awk '/digest: sha256:/ {print $3}' | tail -1)
+          printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'
+          {
+            printf 'image=%s\n' "$image"
+            printf 'digest=%s\n' "$digest"
+          } >> "$GITHUB_OUTPUT"
+          echo "Pushed immutable image ${image} with digest ${digest}."
+
+  deploy:
+    if: github.event_name == 'push'
+    needs: build-image
+    environment: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    outputs:
+      deployment_id: ${{ steps.railway.outputs.deployment_id }}
+      previous_deployment_id: ${{ steps.railway.outputs.previous_deployment_id }}
+      image_digest: ${{ needs.build-image.outputs.digest }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Verify protected Test branch and environment
+        run: .github/scripts/check-test-deployment-protection.sh
+      - name: Verify immutable image metadata
+        env:
+          IMAGE: ${{ needs.build-image.outputs.image }}
+          DIGEST: ${{ needs.build-image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          test -n "$IMAGE"
+          printf '%s' "$DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$'
+          repository="${GITHUB_REPOSITORY,,}"
+          test "$IMAGE" = "ghcr.io/${repository}:${GITHUB_SHA}"
+      - name: Install pinned Railway CLI
+        env:
+          RAILWAY_CLI_VERSION: v5.91.2
+          RAILWAY_CLI_SHA256: 925961d6f8231cd9351165f8c7eb842675f971456fe4a062305555a231025e28
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/railway-cli.tar.gz"
+          curl --fail --silent --show-error --location \
+            "https://github.com/railwayapp/cli/releases/download/${RAILWAY_CLI_VERSION}/railway-${RAILWAY_CLI_VERSION}-x86_64-unknown-linux-gnu.tar.gz" \
+            --output "$archive"
+          printf '%s  %s\n' "$RAILWAY_CLI_SHA256" "$archive" | sha256sum --check --strict
+          tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP" railway
+          install -m 0755 "$RUNNER_TEMP/railway" /usr/local/bin/railway
+          railway --version
+      - name: Deploy verified image digest to Railway Test web service
+        id: railway
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          IMAGE_DIGEST: ${{ needs.build-image.outputs.digest }}
+        run: .github/scripts/deploy-web-test-digest.sh
+      - name: Verify Test availability and signed-out response
+        env:
+          WEB_TEST_BASE_URL: ${{ vars.WEB_TEST_BASE_URL }}
+        run: |
+          set -euo pipefail
+          case "$WEB_TEST_BASE_URL" in
+            https://*) ;;
+            *) echo "WEB_TEST_BASE_URL must be set to the HTTPS Test origin." >&2; exit 1 ;;
+          esac
+          root_code=""
+          for attempt in $(seq 1 30); do
+            root_code=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 10 "$WEB_TEST_BASE_URL/" || true)
+            if [ "$root_code" = "200" ]; then break; fi
+            if [ "$attempt" -eq 30 ]; then break; fi
+            sleep 5
+          done
+          test "$root_code" = "200"
+          body="$RUNNER_TEMP/account.html"
+          headers="$RUNNER_TEMP/account.headers"
+          curl --fail --silent --show-error --max-time 15 --dump-header "$headers" --output "$body" "$WEB_TEST_BASE_URL/account"
+          grep -qi '^cache-control: no-store' "$headers"
+          grep -qi 'signed out' "$body"
+          ! grep -q '01a27100-0000-7000-8000-000000000001' "$body"
+          echo "Test origin returned HTTPS 200 and the signed-out account view."
+      - name: Record sanitised deployment evidence
+        env:
+          DIGEST: ${{ needs.build-image.outputs.digest }}
+          DEPLOYMENT_ID: ${{ steps.railway.outputs.deployment_id }}
+          PREVIOUS_DEPLOYMENT_ID: ${{ steps.railway.outputs.previous_deployment_id }}
+          WEB_TEST_BASE_URL: ${{ vars.WEB_TEST_BASE_URL }}
+        run: |
+          set -euo pipefail
+          case "$WEB_TEST_BASE_URL" in
+            https://*) ;;
+            *) echo "WEB_TEST_BASE_URL must be set to the HTTPS Test origin." >&2; exit 1 ;;
+          esac
+          {
+            echo "## Web Test deployment"
+            echo ""
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Image digest: \`${DIGEST}\`"
+            echo "- Railway service: \`web\`"
+            echo "- Deployment ID: \`${DEPLOYMENT_ID}\`"
+            echo "- Previous deployment ID: \`${PREVIOUS_DEPLOYMENT_ID:-none}\`"
+            echo "- Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "- Test URL: ${WEB_TEST_BASE_URL}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  rollback:
+    if: github.event_name == 'workflow_dispatch' && inputs.rollback_digest != ''
+    environment: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    outputs:
+      deployment_id: ${{ steps.railway.outputs.deployment_id }}
+      previous_deployment_id: ${{ steps.railway.outputs.previous_deployment_id }}
+      image_digest: ${{ steps.validate.outputs.digest }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Verify protected Test branch and environment
+        run: .github/scripts/check-test-deployment-protection.sh
+      - name: Validate previous verified image digest
+        id: validate
+        env:
+          INPUT_DIGEST: ${{ inputs.rollback_digest }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$INPUT_DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$'
+          printf 'digest=%s\n' "$INPUT_DIGEST" >> "$GITHUB_OUTPUT"
+      - name: Install pinned Railway CLI
+        env:
+          RAILWAY_CLI_VERSION: v5.91.2
+          RAILWAY_CLI_SHA256: 925961d6f8231cd9351165f8c7eb842675f971456fe4a062305555a231025e28
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/railway-cli.tar.gz"
+          curl --fail --silent --show-error --location \
+            "https://github.com/railwayapp/cli/releases/download/${RAILWAY_CLI_VERSION}/railway-${RAILWAY_CLI_VERSION}-x86_64-unknown-linux-gnu.tar.gz" \
+            --output "$archive"
+          printf '%s  %s\n' "$RAILWAY_CLI_SHA256" "$archive" | sha256sum --check --strict
+          tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP" railway
+          install -m 0755 "$RUNNER_TEMP/railway" /usr/local/bin/railway
+          railway --version
+      - name: Redeploy previous verified digest to Railway Test web service
+        id: railway
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          IMAGE_DIGEST: ${{ steps.validate.outputs.digest }}
+        run: .github/scripts/deploy-web-test-digest.sh
+      - name: Verify rollback availability and signed-out response
+        env:
+          WEB_TEST_BASE_URL: ${{ vars.WEB_TEST_BASE_URL }}
+        run: |
+          set -euo pipefail
+          case "$WEB_TEST_BASE_URL" in
+            https://*) ;;
+            *) echo "WEB_TEST_BASE_URL must be set to the HTTPS Test origin." >&2; exit 1 ;;
+          esac
+          root_code=""
+          for attempt in $(seq 1 30); do
+            root_code=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 10 "$WEB_TEST_BASE_URL/" || true)
+            if [ "$root_code" = "200" ]; then break; fi
+            if [ "$attempt" -eq 30 ]; then break; fi
+            sleep 5
+          done
+          test "$root_code" = "200"
+          body="$RUNNER_TEMP/account.html"
+          headers="$RUNNER_TEMP/account.headers"
+          curl --fail --silent --show-error --max-time 15 --dump-header "$headers" --output "$body" "$WEB_TEST_BASE_URL/account"
+          grep -qi '^cache-control: no-store' "$headers"
+          grep -qi 'signed out' "$body"
+          ! grep -q '01a27100-0000-7000-8000-000000000001' "$body"
+      - name: Record sanitised rollback evidence
+        env:
+          DIGEST: ${{ steps.validate.outputs.digest }}
+          DEPLOYMENT_ID: ${{ steps.railway.outputs.deployment_id }}
+          PREVIOUS_DEPLOYMENT_ID: ${{ steps.railway.outputs.previous_deployment_id }}
+          WEB_TEST_BASE_URL: ${{ vars.WEB_TEST_BASE_URL }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Web Test rollback"
+            echo ""
+            echo "- Previous verified digest: \`${DIGEST}\`"
+            echo "- Railway service: \`web\`"
+            echo "- Deployment ID: \`${DEPLOYMENT_ID}\`"
+            echo "- Previous deployment ID: \`${PREVIOUS_DEPLOYMENT_ID:-none}\`"
+            echo "- Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "- Test URL: ${WEB_TEST_BASE_URL}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  hosted:
+    needs: [deploy, rollback]
+    if: always() && (needs.deploy.result == 'success' || needs.rollback.result == 'success')
+    environment: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "22.21.0"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Verify protected Test branch and environment
+        run: .github/scripts/check-test-deployment-protection.sh
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run hosted Playwright checks
+        env:
+          WEB_TEST_BASE_URL: ${{ vars.WEB_TEST_BASE_URL }}
+          WEB_TEST_USERNAME: ${{ vars.WEB_TEST_USERNAME }}
+          WEB_TEST_PASSWORD: ${{ secrets.WEB_TEST_PASSWORD }}
+        run: |
+          set -euo pipefail
+          case "$WEB_TEST_BASE_URL" in
+            https://*) ;;
+            *) echo "WEB_TEST_BASE_URL must be set to the HTTPS Test origin." >&2; exit 1 ;;
+          esac
+          test -n "$WEB_TEST_USERNAME"
+          test -n "$WEB_TEST_PASSWORD"
+          npm run test:e2e:hosted

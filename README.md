@@ -2,7 +2,7 @@
 
 The `dev` branch contains the internal v0.1 Foundation web application built with Next.js App Router. By default it preserves the fictional local preview: anyone running it locally can open every portal and try the accessible form on `/account`. Setting `WEB_PREVIEW_MODE=false` enables the confidential OIDC sign-in boundary, encrypted PostgreSQL session store and generated account client for the fictional Foundation Customer. Staff, trainer and administration portals remain access-controlled placeholders and grant no role or data access. None of this is a live Test or production deployment.
 
-[Run locally](#install-and-run-locally) · [Local sign-in fixtures](#local-oidc-and-account-fixtures) · [Configuration](#required-configuration) · [Account client](#approved-contract-and-generated-client) · [Session store](#session-store-and-rollback) · [Keyboard walkthrough](#keyboard-walkthrough) · [Checks](#checks) · [Troubleshooting](#troubleshooting) · [Source map](#project-structure)
+[Run locally](#install-and-run-locally) · [Local sign-in fixtures](#local-oidc-and-account-fixtures) · [Configuration](#required-configuration) · [Account client](#approved-contract-and-generated-client) · [Session store](#session-store-and-rollback) · [CI and Test deployment](#ci-container-and-test-deployment) · [Keyboard walkthrough](#keyboard-walkthrough) · [Checks](#checks) · [Troubleshooting](#troubleshooting) · [Source map](#project-structure)
 
 | Route on `gymonefitness.co.uk` | Current scaffold | Planned use |
 | --- | --- | --- |
@@ -24,9 +24,9 @@ Web #4 pins `openid-client` 6.9.1 for server-side discovery, authorisation code 
 
 ## Requirements
 
-- Node.js 22.13 or newer (verified locally with Node 22.21.0 and npm 10.9.4)
+- Node.js 22.13 or newer (CI pins Node 22.21.0; verified locally with Node 22.21.0 and npm 10.9.4)
 - npm 10 or newer (the repository commits `package-lock.json`)
-- Docker for the disposable PostgreSQL fixture (`postgres:18.6-bookworm`)
+- Docker for the production image and disposable PostgreSQL fixture (`postgres:18.6-bookworm`, Node image `node:22.21.0-bookworm-slim`)
 - Chromium for Playwright browser checks (`npx playwright install chromium`)
 - No production credentials or real customer, health or payment information
 
@@ -92,7 +92,7 @@ The server validates configuration when it starts. Missing or invalid values sto
 
 ### Test environment status
 
-The local fixtures verify the browser, BFF, API client and PostgreSQL session store without hosted infrastructure. A live Test check against the Railway HTTPS origin and the API #11 identity/API/database provisioning remains **unverified** until API #11 provides the hosted environment and Web #5 provides the deployment workflow. Do not report mocked or local fixture responses as live Test evidence.
+The local fixtures verify the browser, BFF, API client and PostgreSQL session store without hosted infrastructure. Web #5 provides the `Web quality` and `Web Test deployment` workflows, production `Dockerfile`, hosted Playwright checks and rollback runbook in [`.github/WEB_TEST_DEPLOYMENT.md`](.github/WEB_TEST_DEPLOYMENT.md). A live Test check against the Railway HTTPS origin, API #11 identity/API/database provisioning, GHCR image pull and protected GitHub `test` environment remains **unverified** until those external prerequisites exist. Do not report mocked, local fixture or workflow-only results as live Test evidence.
 
 ## Approved contract and generated client
 
@@ -150,6 +150,18 @@ npm run verify:client-bundle
 
 Provide the environment variables through `.env.local` or the process environment before building and starting. The production build uses the same required configuration validation. Private routes (`/account`, `/admin`, `/staff`, `/trainer`, `/signed-out`, auth and OIDC routes) are server-rendered on demand and marked `no-store`; they are not statically generated or shared-cached. Run `npm run start` after building to serve the production bundle locally.
 
+## CI, container and Test deployment
+
+Web #5 adds reproducible GitHub Actions quality and security checks, a pinned multi-stage production `Dockerfile` using Next.js `standalone` output and a non-root runtime user, a restrictive `.dockerignore`, immutable SHA-tagged GHCR image publication, a protected Railway **Test** `web` deployment path, hosted Playwright checks and a rollback runbook. See [`.github/WEB_TEST_DEPLOYMENT.md`](.github/WEB_TEST_DEPLOYMENT.md) for the exact local commands, pinned Gitleaks `v8.30.1` and Trivy `v0.77.0` scans, `npm audit --audit-level=high`, workflow permissions, protected environment settings, evidence fields and rollback stop conditions.
+
+```sh
+docker build --tag gym-one-fitness-web:local .
+docker run --rm --entrypoint sh gym-one-fitness-web:local -c \
+  'test ! -e /app/.env && test ! -e /app/.env.local && test ! -e /app/.env.example'
+```
+
+Build-time validation uses only the fictional placeholders from `.env.example` in the builder stage; runtime values come from protected Railway service settings and are never baked into the image, build arguments, browser output or logs. The `Web Test deployment` workflow fails closed unless branch `test` is protected and environment `test` has required reviewer and branch-policy protection. API #11 Test infrastructure, the Railway `web` image-pull configuration and web repository environment protections are still external prerequisites; live deployment and hosted results remain blocked/unverified until those exist.
+
 ## Shared design and accessibility
 
 The proposed foundation tokens from [docs #5](https://github.com/Gym-One-Fitness/gym-one-fitness-docs/issues/5) are copied to `src/ui/tokens.json` from `design/tokens.json` and mapped to CSS variables in `src/app/globals.css`. The palette follows the system light/dark appearance; type, spacing, 48px interaction targets and the 3px focus ring with a 3px offset use the shared token names. Brand approval and docs #5 remain open.
@@ -188,6 +200,7 @@ Repeat in both colour schemes. At a 320 CSS pixel viewport, enlarge the text to 
 | `npm test` | Vitest token/contrast, component, configuration, crypto, OIDC, client and boundary tests with React Testing Library |
 | `npm run test:watch` | Vitest in watch mode |
 | `npm run test:e2e` | Playwright preview-mode keyboard, focus, responsive, theme, form and route smoke tests |
+| `npm run test:e2e:hosted` | Protected hosted Playwright checks using `WEB_TEST_BASE_URL`, `WEB_TEST_USERNAME` and the `WEB_TEST_PASSWORD` secret; never run against local fixtures as live evidence |
 | `npm run check` | Lint, typecheck and unit tests |
 | `npm run test:integration` | Disposable PostgreSQL and fixture identity/API tests for schema, expiry, grants, rotation, encryption and concurrent refresh |
 | `npm run test:e2e:integration` | Real-mode Playwright browser tests against isolated local PostgreSQL, identity and API fixtures |
@@ -207,7 +220,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The integration suites need Docker and pull `postgres:18.6-bookworm` on first use. Run `npm run check`, `npm run test:integration`, `npm run test:e2e`, `npm run test:e2e:integration`, `npm run build` (with `WEB_PREVIEW_MODE=false`) and `npm run verify:client-bundle` separately. The [Vitest unit suite](tests/unit) includes configuration failures, token contrast, components, loading and error states, session crypto, OIDC, request security and server-only boundaries. The [Vitest integration suite](tests/integration) and [Playwright integration suite](tests/e2e-integration) use only fictional local fixtures and report no live Test result. Record application results separately until [web #5](https://github.com/Gym-One-Fitness/gym-one-fitness-web/issues/5) provides hosted application checks. See the [engineering handoff](.github/ENGINEERING.md) and [repository instructions](AGENTS.md).
+The integration suites need Docker and pull `postgres:18.6-bookworm` on first use. Run `npm run check`, `npm run test:integration`, `npm run test:e2e`, `npm run test:e2e:integration`, `npm run build` (with `WEB_PREVIEW_MODE=false`) and `npm run verify:client-bundle` separately. The [Vitest unit suite](tests/unit) includes configuration failures, token contrast, components, loading and error states, session crypto, OIDC, request security, server-only boundaries and Web #5 workflow/container control checks. The [Vitest integration suite](tests/integration) and [Playwright integration suite](tests/e2e-integration) use only fictional local fixtures and report no live Test result. `Web quality` runs the clean-checkout CI checks without secrets; hosted deployment and Playwright evidence require the prerequisites in [`.github/WEB_TEST_DEPLOYMENT.md`](.github/WEB_TEST_DEPLOYMENT.md). See the [engineering handoff](.github/ENGINEERING.md) and [repository instructions](AGENTS.md).
 
 ## Troubleshooting
 
@@ -221,9 +234,15 @@ The integration suites need Docker and pull `postgres:18.6-bookworm` on first us
 | Production build succeeds but sign-in still shows a preview | Set `WEB_PREVIEW_MODE=false` before building and starting. The preview mode is intentionally preserved for unconfigured local use. |
 | Store unavailable or unconfirmed sign-out | This is expected when PostgreSQL cannot be reached or a sign-out write fails. Local cookies and private state are cleared, retry or sign-in is offered, and each unconfirmed step (revocation, session removal or identity sign-out) is named rather than reported as successful. Restore the database and require a fresh sign-in. A separately copied old cookie can still resolve to a surviving server row until expiry or administrator removal; record and handle that residual risk rather than claiming it is revoked. |
 | `verify:client-bundle` reports a marker | Run `npm run build` first. If markers remain, inspect the server-only import boundary before shipping; never print or commit secret values from the findings. |
+| `Web Test deployment` stops before deployment | Confirm the workflow output names the missing gate: protected `test` branch, environment `test` required reviewer and branch policy, API #11 Test services and runtime settings, `WEB_TEST_BASE_URL`, `RAILWAY_TOKEN` or GHCR image-pull configuration. Do not bypass protection; follow [`.github/WEB_TEST_DEPLOYMENT.md`](.github/WEB_TEST_DEPLOYMENT.md). |
 
 ## Project structure
 
+- `.github/workflows/web-quality.yml` — `Web quality` CI jobs, called by Test deployment.
+- `.github/workflows/web-test-deployment.yml` — `Web Test deployment` image, protected deploy, rollback and hosted Playwright jobs.
+- `.github/WEB_TEST_DEPLOYMENT.md` — local commands, container, security scans, deployment, evidence and rollback guide.
+- `.github/scripts` — PR evidence checker, deployment protection preflight and digest deploy helper.
+- `Dockerfile` and `.dockerignore` — pinned Node 22 production image and build context exclusions.
 - `src/app` — App Router layout, directory page, loading/error/not-found states, four portal layouts and pages, `/auth/*` and `/oidc/callback` route handlers, `/signed-out`.
 - `src/components` — shared portal shell, navigation, skip link, focus manager, accessibility preview, account state panels and shadcn/ui-style primitives (`button`, `text-field`, `status-message`).
 - `src/server` — server-only OIDC, session crypto, PostgreSQL store, request security, account client wrapper and runtime configuration.
@@ -233,15 +252,15 @@ The integration suites need Docker and pull `postgres:18.6-bookworm` on first us
 - `src/ui` — shared design tokens copied from the docs design proposal.
 - `db/session-store` — session schema migration, rollback SQL and ownership/grants notes.
 - `scripts` — session migration CLI, client bundle check, integration E2E runner and local fixture launcher.
-- `tests/unit` — Vitest and React Testing Library tests.
+- `tests/unit` — Vitest and React Testing Library tests, including deployment configuration controls.
 - `tests/integration` — Vitest fixture tests for PostgreSQL sessions, OIDC/account refresh and API integration.
-- `tests/e2e` — Playwright preview-mode keyboard, accessibility, responsive and direct-navigation tests.
+- `tests/e2e` — Playwright preview-mode keyboard, accessibility, responsive and direct-navigation tests plus hosted portal spec.
 - `tests/e2e-integration` — Playwright real-mode browser tests against isolated local fixtures.
 - `tests/fixtures` — disposable identity, API and PostgreSQL fixtures and server-only test stub.
 
 ## Scope and limitations
 
-Web #4 implements the customer OIDC boundary, generated account client, encrypted PostgreSQL session store, migration/rollback, local fixtures and browser/unit/integration evidence. Live Test browser and deployment evidence remains unverified until API #11 supplies hosted Test infrastructure and client registration and Web #5 supplies CI and deployment. `/account` is the only account-backed route; `/admin`, `/staff` and `/trainer` remain access-controlled placeholders with no staff features. No production deployment, DNS or live-site changes are included. Keep all sample content fictional. If logout cannot reach or write the session store, the local browser state is cleared and the unconfirmed step is shown, but a separately copied cookie can still reach the surviving server row until expiry or administrator removal; this residual risk is documented rather than silently treated as revoked. Documentation-only design decisions from docs #5 and manual screen-reader, browser zoom and long-running retry observations remain separate from automated tests.
+Web #4 implements the customer OIDC boundary, generated account client, encrypted PostgreSQL session store, migration/rollback, local fixtures and browser/unit/integration evidence. Web #5 adds reproducible `Web quality` checks, the production image, protected `Web Test deployment` image/digest publication, hosted Playwright configuration, security gates and the deployment/rollback guide. Live Test deployment and hosted browser evidence remain unverified until API #11 supplies hosted Test identity/API/PostgreSQL and runtime settings, Railway `web` image-pull/deploy configuration is confirmed, and the web repository `test` environment protection and secrets are configured. `/account` is the only account-backed route; `/admin`, `/staff` and `/trainer` remain access-controlled placeholders with no staff features. No production deployment, production manifest, DNS or live-site changes are included. Keep all sample content fictional. If logout cannot reach or write the session store, the local browser state is cleared and the unconfirmed step is shown, but a separately copied cookie can still reach the surviving server row until expiry or administrator removal; this residual risk is documented rather than silently treated as revoked. Documentation-only design decisions from docs #5 and manual screen-reader, browser zoom and long-running retry observations remain separate from automated tests.
 
 ## Rights and permissions
 
