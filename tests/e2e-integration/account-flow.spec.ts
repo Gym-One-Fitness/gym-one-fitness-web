@@ -13,8 +13,20 @@ if (!apiUrl || !identityUrl || !adminUrl || !sessionAdminUrl) {
 }
 const expectedClientSecret = process.env.OIDC_CLIENT_SECRET;
 const expectedSessionKey = process.env.SESSION_KEY;
-if (!expectedClientSecret || !expectedSessionKey) {
-  throw new Error("Fixture OIDC client secret and session key environment values are required.");
+const expectedSessionDatabaseUrl = process.env.SESSION_DATABASE_URL;
+if (!expectedClientSecret || !expectedSessionKey || !expectedSessionDatabaseUrl) {
+  throw new Error(
+    "Fixture OIDC client secret, session key and session database URL environment values are required.",
+  );
+}
+let expectedSessionDatabasePassword = "";
+try {
+  expectedSessionDatabasePassword = decodeURIComponent(new URL(expectedSessionDatabaseUrl).password);
+} catch {
+  throw new Error("Fixture SESSION_DATABASE_URL could not be parsed.");
+}
+if (!expectedSessionDatabasePassword) {
+  throw new Error("Fixture SESSION_DATABASE_URL must include a runtime password.");
 }
 
 function expectAbsent(content: string, marker: string, message: string) {
@@ -214,6 +226,8 @@ test("the confidential OIDC flow shows only the fictional account ID with an opa
   const fixedMarkers = [
     ["configured OIDC client secret", expectedClientSecret],
     ["configured session key", expectedSessionKey],
+    ["session database URL", expectedSessionDatabaseUrl],
+    ["fixture database password", expectedSessionDatabasePassword],
     ["access token marker", "access_token"],
     ["refresh token marker", "refresh_token"],
     ["transaction cookie value", transactionValue],
@@ -229,7 +243,6 @@ test("the confidential OIDC flow shows only the fictional account ID with an opa
       ...fixedMarkers,
       ["id token marker", "id_token"],
       ["session database name", "gym_one_sessions"],
-      ["fixture database password", "local-example-not-a-real-password"],
     ] as const;
     for (const [label, marker] of bodyMarkers) {
       expectAbsent(body, marker, `Response body must not expose the ${label}.`);
@@ -295,12 +308,15 @@ test("signing in again rotates the session identifier and invalidates the previo
   await expect(page).toHaveURL(/\/account$/);
   await expect(page.getByText(accountId)).toBeVisible();
   const secondCookie = (await context.cookies()).find((cookie) => cookie.name === "gym_session");
-  expect(secondCookie?.value).toBeDefined();
-  expect(secondCookie?.value).not.toBe(firstCookie?.value);
+  const firstSessionValue = firstCookie?.value ?? "";
+  const secondSessionValue = secondCookie?.value ?? "";
+  expect(/^[A-Za-z0-9_-]{40,}$/.test(firstSessionValue)).toBe(true);
+  expect(/^[A-Za-z0-9_-]{40,}$/.test(secondSessionValue)).toBe(true);
+  expect(secondSessionValue === firstSessionValue).toBe(false);
 
   const oldContext = await browser.newContext();
   await oldContext.addCookies([
-    { name: "gym_session", value: firstCookie!.value, url: "http://127.0.0.1:3200/" },
+    { name: "gym_session", value: firstSessionValue, url: "http://127.0.0.1:3200/" },
   ]);
   const oldPage = await oldContext.newPage();
   const before = await apiStats();
@@ -396,12 +412,12 @@ test("the transaction cookie is scoped and cannot be used as a session; caller b
   expect(`${location.origin}${location.pathname}`).toBe(`${identityUrl}/connect/authorize`);
   expect(location.href).not.toContain("attacker.example");
   const setCookie = response.headers()["set-cookie"] ?? "";
-  expect(setCookie).toContain("gym_oidc_tx=");
-  expect(setCookie).toContain("Path=/oidc/callback");
-  expect(setCookie).toContain("HttpOnly");
-  expect(setCookie).toContain("Secure");
-  expect(setCookie).toMatch(/SameSite=lax/i);
-  expect(setCookie).not.toContain("Domain=");
+  expect(setCookie.includes("gym_oidc_tx=")).toBe(true);
+  expect(setCookie.includes("Path=/oidc/callback")).toBe(true);
+  expect(setCookie.includes("HttpOnly")).toBe(true);
+  expect(setCookie.includes("Secure")).toBe(true);
+  expect(/SameSite=lax/i.test(setCookie)).toBe(true);
+  expect(setCookie.includes("Domain=")).toBe(false);
 
   const transactionCookie = (await context.cookies()).find((cookie) => cookie.name === "gym_oidc_tx");
   expect(transactionCookie).toBeDefined();

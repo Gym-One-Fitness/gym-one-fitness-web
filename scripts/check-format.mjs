@@ -1,19 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { extname } from "node:path";
 
-const allowedExtensions = new Set([
-  ".ts",
-  ".tsx",
-  ".mjs",
-  ".js",
-  ".cjs",
-  ".json",
-  ".yml",
-  ".yaml",
-  ".md",
-  ".css",
-]);
 const excludedPaths = new Set([
   "openapi.json",
   "package-lock.json",
@@ -34,14 +21,16 @@ const files = output.split("\0").filter(Boolean);
 const problems = [];
 
 for (const file of files) {
-  if (!allowedExtensions.has(extname(file)) || excludedPaths.has(file)) continue;
-  const content = readFileSync(file, "utf8");
+  if (excludedPaths.has(file)) continue;
+  const buffer = readFileSync(file);
+  if (buffer.includes(0)) continue;
+  const content = buffer.toString("utf8");
   if (content.includes("\r")) problems.push(`${file}: CRLF line endings`);
   if (!content.endsWith("\n")) problems.push(`${file}: missing final newline`);
   if (content.endsWith("\n\n")) problems.push(`${file}: extra blank line at end`);
   content.split("\n").forEach((line, index) => {
     if (/[ \t]+$/.test(line)) problems.push(`${file}:${index + 1}: trailing whitespace`);
-    if (line.startsWith("\t")) problems.push(`${file}:${index + 1}: tab indentation`);
+    if (/^[ ]*\t/.test(line)) problems.push(`${file}:${index + 1}: tab indentation`);
   });
 }
 
@@ -52,4 +41,4 @@ if (problems.length > 0) {
   process.exit(1);
 }
 
-console.log(`Formatting check passed across ${files.length} repository files.`);
+console.log(`Formatting check passed across ${files.length} repository text files.`);
