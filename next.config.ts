@@ -11,6 +11,7 @@ const noStoreHeaders = [
 
 const nextConfig: NextConfig = {
   agentRules: false,
+  output: "standalone",
   experimental: {
     agentUpgrade: false,
   },

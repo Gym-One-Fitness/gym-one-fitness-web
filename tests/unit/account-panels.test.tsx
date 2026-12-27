@@ -11,6 +11,7 @@ import {
 
 const csrfToken = "fictional-csrf-token-with-at-least-32-characters";
 const accountId = "01a27100-0000-7000-8000-000000000001";
+const traceId = "fictional-trace-marker";
 
 describe("account state panels", () => {
   it("shows an accessible signed-out action and safe sign-in return path", () => {
@@ -37,9 +38,9 @@ describe("account state panels", () => {
   });
 
   it("renders a generic denial with a safe trace reference and sign-out action", () => {
-    render(<AccessDeniedPanel traceId="fictional-trace-123" csrfToken={csrfToken} />);
+    render(<AccessDeniedPanel traceId={traceId} csrfToken={csrfToken} />);
     expect(screen.getByText("You don’t have access to this account")).toBeInTheDocument();
-    expect(screen.getByText("fictional-trace-123")).toBeInTheDocument();
+    expect(screen.getByText(traceId)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
     expect(screen.queryByText(accountId)).not.toBeInTheDocument();
   });

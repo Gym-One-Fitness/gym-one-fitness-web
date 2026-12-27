@@ -1,0 +1,120 @@
+name: Web quality
+
+on:
+  pull_request:
+  push:
+    branches: [dev]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify, build and local Playwright
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "22.21.0"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Check repository formatting
+        run: npm run format:check
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Verify generated client
+        run: npm run verify:client
+      - name: Build production bundle with fictional placeholders
+        run: |
+          set -euo pipefail
+          cp .env.example .env.local
+          WEB_PREVIEW_MODE=false npm run build
+      - name: Check server-only client bundle isolation
+        run: npm run verify:client-bundle
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Preview Playwright smoke tests
+        run: npm run test:e2e
+        env:
+          WEB_PREVIEW_MODE: "true"
+
+  security:
+    name: Secret, dependency and image security gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "22.21.0"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+      - name: Install pinned Gitleaks
+        env:
+          GITLEAKS_VERSION: v8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl --fail --silent --show-error --location \
+            "https://github.com/gitleaks/gitleaks/releases/download/${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION#v}_linux_x64.tar.gz" \
+            --output "$archive"
+          printf '%s  %s\n' "$GITLEAKS_SHA256" "$archive" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/gitleaks"
+          tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP/gitleaks" gitleaks
+          install -m 0755 "$RUNNER_TEMP/gitleaks/gitleaks" /usr/local/bin/gitleaks
+          gitleaks version
+      - name: Scan repository for secrets
+        run: gitleaks detect --source . --no-git --redact --verbose --exit-code 1
+      - name: Build candidate image for scanning
+        run: |
+          set -euo pipefail
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --tag "web-quality:${GITHUB_SHA}" .
+      - name: Install pinned Trivy
+        env:
+          TRIVY_VERSION: v0.77.0
+          TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/trivy.tar.gz"
+          curl --fail --silent --show-error --location \
+            "https://github.com/aquasecurity/trivy/releases/download/${TRIVY_VERSION}/trivy_${TRIVY_VERSION#v}_Linux-64bit.tar.gz" \
+            --output "$archive"
+          printf '%s  %s\n' "$TRIVY_SHA256" "$archive" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/trivy"
+          tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP/trivy" trivy
+          install -m 0755 "$RUNNER_TEMP/trivy/trivy" /usr/local/bin/trivy
+          trivy --version
+      - name: Scan candidate image for fixable High and Critical vulnerabilities
+        run: |
+          set -euo pipefail
+          trivy image \
+            --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            --no-progress \
+            "web-quality:${GITHUB_SHA}"
+      - name: Verify runtime image excludes environment files
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint sh "web-quality:${GITHUB_SHA}" -c \
+            'test ! -e /app/.env && test ! -e /app/.env.local && test ! -e /app/.env.example'
