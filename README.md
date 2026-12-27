@@ -195,6 +195,7 @@ Repeat in both colour schemes. At a 320 CSS pixel viewport, enlarge the text to 
 
 | Command | Purpose |
 | --- | --- |
+| `npm run format:check` | Checks LF line endings, final newline, trailing whitespace and tab indentation across repository text files (excluding exact contract snapshot/lockfile/generated client) |
 | `npm run lint` | ESLint with the Next.js Core Web Vitals and TypeScript rules |
 | `npm run typecheck` | TypeScript check without emitting files |
 | `npm test` | Vitest token/contrast, component, configuration, crypto, OIDC, client and boundary tests with React Testing Library |

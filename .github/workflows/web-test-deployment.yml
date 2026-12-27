@@ -42,33 +42,71 @@ jobs:
           set -euo pipefail
           test "${GITHUB_REF}" = "refs/heads/test"
           printf '%s' "${GITHUB_SHA}" | grep -Eq '^[0-9a-f]{40}$'
-      - name: Build and push full-SHA image to GHCR
+      - name: Build candidate full-SHA image
+        id: build
+        env:
+          REGISTRY: ghcr.io
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          repository=$(printf '%s' "$REPOSITORY" | tr '[:upper:]' '[:lower:]')
+          image="${REGISTRY}/${repository}:${GITHUB_SHA}"
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/${REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --tag "$image" .
+          printf 'image=%s\n' "$image" >> "$GITHUB_OUTPUT"
+      - name: Install pinned Trivy
+        env:
+          TRIVY_VERSION: v0.77.0
+          TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/trivy.tar.gz"
+          curl --fail --silent --show-error --location \
+            "https://github.com/aquasecurity/trivy/releases/download/${TRIVY_VERSION}/trivy_${TRIVY_VERSION#v}_Linux-64bit.tar.gz" \
+            --output "$archive"
+          printf '%s  %s\n' "$TRIVY_SHA256" "$archive" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/trivy"
+          tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP/trivy" trivy
+          install -m 0755 "$RUNNER_TEMP/trivy/trivy" /usr/local/bin/trivy
+          trivy --version
+      - name: Scan the same image before publication and verify runtime env exclusion
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+        run: |
+          set -euo pipefail
+          trivy image \
+            --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            --no-progress \
+            "$IMAGE"
+          docker run --rm --entrypoint sh "$IMAGE" -c \
+            'test ! -e /app/.env && test ! -e /app/.env.local && test ! -e /app/.env.example'
+      - name: Push verified full-SHA image and capture digest
         id: publish
         env:
           REGISTRY: ghcr.io
           REPOSITORY: ${{ github.repository }}
           ACTOR: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ${{ steps.build.outputs.image }}
         run: |
           set -euo pipefail
           test -n "$GHCR_TOKEN"
           trap 'docker logout "$REGISTRY" >/dev/null 2>&1 || true' EXIT
-          repository=$(printf '%s' "$REPOSITORY" | tr '[:upper:]' '[:lower:]')
-          image="${REGISTRY}/${repository}:${GITHUB_SHA}"
           printf '%s' "$GHCR_TOKEN" | docker login "$REGISTRY" --username "$ACTOR" --password-stdin
-          docker build \
-            --label "org.opencontainers.image.source=https://github.com/${REPOSITORY}" \
-            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
-            --tag "$image" .
-          push_output=$(docker push "$image")
+          push_output=$(docker push "$IMAGE")
           printf '%s\n' "$push_output"
           digest=$(printf '%s\n' "$push_output" | awk '/digest: sha256:/ {print $3}' | tail -1)
           printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'
           {
-            printf 'image=%s\n' "$image"
+            printf 'image=%s\n' "$IMAGE"
             printf 'digest=%s\n' "$digest"
           } >> "$GITHUB_OUTPUT"
-          echo "Pushed immutable image ${image} with digest ${digest}."
+          echo "Pushed scanned immutable image ${IMAGE} with digest ${digest}."
 
   deploy:
     if: github.event_name == 'push'

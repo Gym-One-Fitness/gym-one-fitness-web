@@ -80,7 +80,9 @@ test("real OIDC sign-in displays only the fictional account ID with no-store", a
   expect(session?.sameSite).toBe("Lax");
   expect(session?.path).toBe("/");
   expect(session?.domain).toBe(baseHost);
-  expect(cookies.find((cookie) => cookie.name === "gym_oidc_tx")).toBeUndefined();
+  const sessionValue = session?.value ?? "";
+  expect(/^[A-Za-z0-9_-]{40,}$/.test(sessionValue)).toBe(true);
+  expect(cookies.some((cookie) => cookie.name === "gym_oidc_tx")).toBe(false);
 
   const browserState = await page.evaluate(() => ({
     local: Object.keys(window.localStorage),
@@ -89,17 +91,22 @@ test("real OIDC sign-in displays only the fictional account ID with no-store", a
   }));
   expect(browserState.local).toEqual([]);
   expect(browserState.session.every((key) => key === "gym-one-fitness:route-focus-path")).toBe(true);
-  expect(browserState.cookie).toBe("");
+  expect(browserState.cookie === "").toBe(true);
 
   const html = await page.content();
   expect(html).toContain(expectedAccountId);
-  expect(html).not.toContain("access_token");
-  expect(html).not.toContain("refresh_token");
-  expect(html).not.toContain("id_token");
-  expect(html).not.toContain("OIDC_CLIENT_SECRET");
-  expect(html).not.toContain("SESSION_KEY");
-  expect(html).not.toContain("SESSION_DATABASE_URL");
-  expect(html).not.toContain(session?.value ?? "never-present");
+  const forbidden = [
+    ["access token marker", "access_token"],
+    ["refresh token marker", "refresh_token"],
+    ["id token marker", "id_token"],
+    ["client secret variable name", "OIDC_CLIENT_SECRET"],
+    ["session key variable name", "SESSION_KEY"],
+    ["session database variable name", "SESSION_DATABASE_URL"],
+    ["session cookie value", sessionValue],
+  ] as const;
+  for (const [label, marker] of forbidden) {
+    expect(html.includes(marker), `HTML must not expose the ${label}.`).toBe(false);
+  }
 });
 
 test("the signed-in Customer receives a generic denial for /admin", async ({ page }) => {

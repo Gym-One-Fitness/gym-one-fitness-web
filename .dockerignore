@@ -14,6 +14,13 @@ test-results
 *.pem
 *.key
 *.p12
+*.pfx
+*.crt
+.npmrc
+.netrc
+id_*
+.ssh
+.aws
 .DS_Store
 .vscode
 .idea

@@ -11,6 +11,15 @@ if (!apiUrl || !identityUrl || !adminUrl || !sessionAdminUrl) {
     "Fixture URLs are required; run npm run test:e2e:integration so the disposable fixtures start automatically.",
   );
 }
+const expectedClientSecret = process.env.OIDC_CLIENT_SECRET;
+const expectedSessionKey = process.env.SESSION_KEY;
+if (!expectedClientSecret || !expectedSessionKey) {
+  throw new Error("Fixture OIDC client secret and session key environment values are required.");
+}
+
+function expectAbsent(content: string, marker: string, message: string) {
+  expect(content.includes(marker), message).toBe(false);
+}
 
 async function setApiMode(mode: "ok" | "deny" | "error" | "unauthenticated") {
   const response = await fetch(`${apiUrl}/__fixture/mode`, {
@@ -161,14 +170,13 @@ test("the confidential OIDC flow shows only the fictional account ID with an opa
     (cookie) => cookie.name === "gym_oidc_tx",
   );
   expect(transactionCookie).toBeDefined();
-  expect(transactionCookie?.value).toMatch(/^[A-Za-z0-9_-]{40,}$/);
-  expect(transactionCookie).toMatchObject({
-    httpOnly: true,
-    secure: true,
-    sameSite: "Lax",
-    path: "/oidc/callback",
-    domain: "127.0.0.1",
-  });
+  const transactionValue = transactionCookie?.value ?? "";
+  expect(/^[A-Za-z0-9_-]{40,}$/.test(transactionValue)).toBe(true);
+  expect(transactionCookie?.httpOnly).toBe(true);
+  expect(transactionCookie?.secure).toBe(true);
+  expect(transactionCookie?.sameSite).toBe("Lax");
+  expect(transactionCookie?.path).toBe("/oidc/callback");
+  expect(transactionCookie?.domain).toBe("127.0.0.1");
 
   const callbackResponsePromise = page.waitForResponse((response) =>
     response.url().includes("/oidc/callback"),
@@ -188,8 +196,9 @@ test("the confidential OIDC flow shows only the fictional account ID with an opa
   expect(session?.sameSite).toBe("Lax");
   expect(session?.path).toBe("/");
   expect(session?.domain).toBe("127.0.0.1");
-  expect(session?.value).toMatch(/^[A-Za-z0-9_-]{40,}$/);
-  expect(cookies.find((cookie) => cookie.name === "gym_oidc_tx")).toBeUndefined();
+  const sessionValue = session?.value ?? "";
+  expect(/^[A-Za-z0-9_-]{40,}$/.test(sessionValue)).toBe(true);
+  expect(cookies.some((cookie) => cookie.name === "gym_oidc_tx")).toBe(false);
 
   const browserState = await page.evaluate(() => ({
     local: Object.keys(window.localStorage),
@@ -199,27 +208,32 @@ test("the confidential OIDC flow shows only the fictional account ID with an opa
   expect(browserState.local).toEqual([]);
   expect(browserState.session.every((key) => key === "gym-one-fitness:route-focus-path")).toBe(true);
   expect(browserState.session).not.toContain("gym-one-fitness:route-focus-trigger");
-  expect(browserState.cookie).toBe("");
+  expect(browserState.cookie === "").toBe(true);
 
   const html = await page.content();
-  expect(html).not.toContain("fictional-e2e-oidc-secret");
-  expect(html).not.toContain("fictional-e2e-session-key");
-  expect(html).not.toContain("access_token");
-  expect(html).not.toContain("refresh_token");
-  expect(html).not.toContain(session?.value ?? "never-present");
+  const fixedMarkers = [
+    ["configured OIDC client secret", expectedClientSecret],
+    ["configured session key", expectedSessionKey],
+    ["access token marker", "access_token"],
+    ["refresh token marker", "refresh_token"],
+    ["transaction cookie value", transactionValue],
+    ["session cookie value", sessionValue],
+  ] as const;
+  for (const [label, marker] of fixedMarkers) {
+    expectAbsent(html, marker, `HTML must not expose the ${label}.`);
+  }
 
   await Promise.all(bodyReads);
   for (const body of exposedBodies) {
-    expect(body).not.toContain("fictional-e2e-oidc-secret");
-    expect(body).not.toContain("fictional-e2e-session-key");
-    expect(body).not.toContain("fictional-e2e-oidc-secret");
-    expect(body).not.toContain("access_token");
-    expect(body).not.toContain("refresh_token");
-    expect(body).not.toContain("id_token");
-    expect(body).not.toContain("gym_one_sessions");
-    expect(body).not.toContain("local-example-not-a-real-password");
-    expect(body).not.toContain(transactionCookie?.value ?? "never-present");
-    expect(body).not.toContain(session?.value ?? "never-present");
+    const bodyMarkers = [
+      ...fixedMarkers,
+      ["id token marker", "id_token"],
+      ["session database name", "gym_one_sessions"],
+      ["fixture database password", "local-example-not-a-real-password"],
+    ] as const;
+    for (const [label, marker] of bodyMarkers) {
+      expectAbsent(body, marker, `Response body must not expose the ${label}.`);
+    }
   }
 
   const response = await page.request.get("/account");
@@ -246,7 +260,7 @@ test("sign-out clears browser and server state, revokes the refresh token and en
   await expect(page.getByRole("heading", { level: 1, name: "You’re signed out" })).toBeVisible();
   await expect(page.getByRole("status")).toContainText("You’re signed out");
   const cookies = await page.context().cookies();
-  expect(cookies.find((cookie) => cookie.name === "gym_session")).toBeUndefined();
+  expect(cookies.some((cookie) => cookie.name === "gym_session")).toBe(false);
   expect(await sessionRows()).toBe(sessionsBefore - 1);
 
   const identityAfter = await identityStats();
@@ -318,16 +332,17 @@ test("invalid, replayed or expired callbacks and stale session cookies are rejec
   await expect(page).toHaveURL(/\/account\?error=sign-in$/);
   await expect(page.getByText("Account loaded")).toBeVisible();
   await expect(page.getByText(accountId)).toBeVisible();
-  expect(
-    (await page.context().cookies()).find((cookie) => cookie.name === "gym_session")?.value,
-  ).toBe(sessionBeforeRejectedCallback?.value);
+  const sessionAfterRejectedCallback = (await page.context().cookies()).find(
+    (cookie) => cookie.name === "gym_session",
+  );
+  expect(sessionAfterRejectedCallback?.value === sessionBeforeRejectedCallback?.value).toBe(true);
 
   const replayContext = await browser.newContext();
   const replayPage = await replayContext.newPage();
   const replayResponse = await replayPage.goto(callbackUrl!);
   expect(replayResponse?.url()).toContain("/account");
   await expect(replayPage.getByText("You’re signed out")).toBeVisible();
-  expect((await replayContext.cookies()).find((cookie) => cookie.name === "gym_session")).toBeUndefined();
+  expect((await replayContext.cookies()).some((cookie) => cookie.name === "gym_session")).toBe(false);
 
   const badContext = await browser.newContext();
   const badPage = await badContext.newPage();
@@ -336,7 +351,7 @@ test("invalid, replayed or expired callbacks and stale session cookies are rejec
   await badPage.goto(badUrl.toString());
   await expect(badPage).toHaveURL(/\/account\?error=sign-in/);
   await expect(badPage.getByText("You’re signed out")).toBeVisible();
-  expect((await badContext.cookies()).find((cookie) => cookie.name === "gym_session")).toBeUndefined();
+  expect((await badContext.cookies()).some((cookie) => cookie.name === "gym_session")).toBe(false);
 
   const expiredContext = await browser.newContext();
   const expiredPage = await expiredContext.newPage();
@@ -347,7 +362,7 @@ test("invalid, replayed or expired callbacks and stale session cookies are rejec
   await expiredPage.getByRole("button", { name: "Sign in as fictional customer" }).click();
   await expect(expiredPage).toHaveURL(/\/account\?error=sign-in$/);
   await expect(expiredPage.getByText("You’re signed out")).toBeVisible();
-  expect((await expiredContext.cookies()).find((cookie) => cookie.name === "gym_session")).toBeUndefined();
+  expect((await expiredContext.cookies()).some((cookie) => cookie.name === "gym_session")).toBe(false);
 
   const staleContext = await browser.newContext();
   await staleContext.addCookies([
@@ -358,7 +373,7 @@ test("invalid, replayed or expired callbacks and stale session cookies are rejec
   await stalePage.goto("/account");
   await expect(stalePage).toHaveURL(/\/account\?reason=sign-in-required$/);
   await expect(stalePage.getByText("You’re signed out")).toBeVisible();
-  expect((await staleContext.cookies()).find((cookie) => cookie.name === "gym_session")).toBeUndefined();
+  expect((await staleContext.cookies()).some((cookie) => cookie.name === "gym_session")).toBe(false);
   const after = await apiStats();
   expect(after.accountRequests).toBe(before.accountRequests);
 
@@ -391,7 +406,7 @@ test("the transaction cookie is scoped and cannot be used as a session; caller b
   const transactionCookie = (await context.cookies()).find((cookie) => cookie.name === "gym_oidc_tx");
   expect(transactionCookie).toBeDefined();
   expect(transactionCookie?.path).toBe("/oidc/callback");
-  expect(transactionCookie?.value).toMatch(/^[A-Za-z0-9_-]{40,}$/);
+  expect(/^[A-Za-z0-9_-]{40,}$/.test(transactionCookie?.value ?? "")).toBe(true);
 
   await context.addCookies([
     { name: "gym_session", value: transactionCookie!.value, url: "http://127.0.0.1:3200/" },
@@ -402,7 +417,7 @@ test("the transaction cookie is scoped and cannot be used as a session; caller b
   await page.goto("/account");
   await expect(page).toHaveURL(/\/account\?reason=sign-in-required$/);
   await expect(page.getByText("You’re signed out")).toBeVisible();
-  expect((await context.cookies()).find((cookie) => cookie.name === "gym_session")).toBeUndefined();
+  expect((await context.cookies()).some((cookie) => cookie.name === "gym_session")).toBe(false);
   const after = await apiStats();
   expect(after.accountRequests).toBe(before.accountRequests);
   expect(after.authenticatedRequests).toBe(before.authenticatedRequests);
@@ -417,7 +432,7 @@ test("a revoked server session requires fresh sign-in without an API call", asyn
   await expect(page).toHaveURL(/\/account\?reason=sign-in-required$/);
   await expect(page.getByText("You’re signed out")).toBeVisible();
   await expect(page.getByText("Your previous session has ended.")).toBeVisible();
-  expect((await page.context().cookies()).find((cookie) => cookie.name === "gym_session")).toBeUndefined();
+  expect((await page.context().cookies()).some((cookie) => cookie.name === "gym_session")).toBe(false);
   const after = await apiStats();
   expect(after.accountRequests).toBe(before.accountRequests);
   expect(after.authenticatedRequests).toBe(before.authenticatedRequests);
@@ -439,7 +454,7 @@ test("store unavailability closes a private request and provides retry and fresh
     await expect(page.getByRole("alert").filter({ hasText: "We couldn’t check your session." })).toBeVisible();
     await expect(page.getByText(accountId)).toHaveCount(0);
     await expect(page.getByText("Account loaded")).toHaveCount(0);
-    expect((await context.cookies()).find((cookie) => cookie.name === "gym_session")).toBeUndefined();
+    expect((await context.cookies()).some((cookie) => cookie.name === "gym_session")).toBe(false);
     const after = await apiStats();
     expect(after.accountRequests).toBe(before.accountRequests);
     expect(after.authenticatedRequests).toBe(before.authenticatedRequests);
@@ -476,7 +491,7 @@ test("store unavailability during sign-out clears local state and does not claim
       ),
     ).toBeVisible();
     await expect(page.getByRole("alert").filter({ hasText: "Signed out on this device" })).toBeVisible();
-    expect((await context.cookies()).find((cookie) => cookie.name === "gym_session")).toBeUndefined();
+    expect((await context.cookies()).some((cookie) => cookie.name === "gym_session")).toBe(false);
     const after = await apiStats();
     expect(after.accountRequests).toBe(before.accountRequests);
     expect(after.authenticatedRequests).toBe(before.authenticatedRequests);
@@ -513,7 +528,7 @@ test("sign-out reports a server-session removal failure accurately after revokin
     ).toBeVisible();
     await expect(page.getByText(/remote token revocation/i)).toHaveCount(0);
     await expect(page.getByText(/identity provider sign-out/i)).toHaveCount(0);
-    expect((await context.cookies()).find((cookie) => cookie.name === "gym_session")).toBeUndefined();
+    expect((await context.cookies()).some((cookie) => cookie.name === "gym_session")).toBe(false);
     const identityAfter = await identityStats();
     expect(identityAfter.revocations - identityBefore.revocations).toBe(1);
     expect(identityAfter.endSessionRequests - identityBefore.endSessionRequests).toBe(1);
@@ -603,5 +618,5 @@ test("a wrong API authentication produces a sign-in state and clears the server 
   await expect(page.getByText("You’re signed out")).toBeVisible();
   await expect(page.getByText(accountId)).toHaveCount(0);
   const cookies = await page.context().cookies();
-  expect(cookies.find((cookie) => cookie.name === "gym_session")).toBeUndefined();
+  expect(cookies.some((cookie) => cookie.name === "gym_session")).toBe(false);
 });
