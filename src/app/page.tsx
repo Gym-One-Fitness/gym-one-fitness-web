@@ -11,7 +11,7 @@ const portalIcons: Record<PortalKey, typeof UserRound> = {
   admin: Settings2,
 };
 
-export default function HomePage() {
+export default function HomePage() {  
   return (
     <main
       id="main-content"
