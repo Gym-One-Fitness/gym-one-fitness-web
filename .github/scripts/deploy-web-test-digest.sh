@@ -10,7 +10,7 @@ if ! printf '%s' "$IMAGE_DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
   exit 1
 fi
 
-repository="${GITHUB_REPOSITORY,,}"
+repository=$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
 image_ref="ghcr.io/${repository}@${IMAGE_DIGEST}"
 
 old_json=$(railway deployment list --service web --limit 100 --json)

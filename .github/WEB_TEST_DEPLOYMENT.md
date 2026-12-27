@@ -60,7 +60,10 @@ curl --fail --silent --show-error --location \
   --output /tmp/gitleaks.tar.gz
 printf '%s  %s\n' "$GITLEAKS_SHA256" /tmp/gitleaks.tar.gz | sha256sum --check --strict
 tar --extract --gzip --file /tmp/gitleaks.tar.gz --directory /tmp gitleaks
-/tmp/gitleaks detect --source . --no-git --redact --verbose --exit-code 1
+rm -rf /tmp/web-gitleaks-source && mkdir -p /tmp/web-gitleaks-source
+git ls-files -z --cached --others --exclude-standard \
+  | xargs -0 -I{} sh -c 'mkdir -p "/tmp/web-gitleaks-source/$(dirname "$1")" && cp "$1" "/tmp/web-gitleaks-source/$1"' _ {}
+/tmp/gitleaks detect --source /tmp/web-gitleaks-source --no-git --redact --verbose --exit-code 1
 
 docker build \
   --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY:-Gym-One-Fitness/gym-one-fitness-web}" \

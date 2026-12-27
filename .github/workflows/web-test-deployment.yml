@@ -53,7 +53,7 @@ jobs:
           set -euo pipefail
           test -n "$GHCR_TOKEN"
           trap 'docker logout "$REGISTRY" >/dev/null 2>&1 || true' EXIT
-          repository="${REPOSITORY,,}"
+          repository=$(printf '%s' "$REPOSITORY" | tr '[:upper:]' '[:lower:]')
           image="${REGISTRY}/${repository}:${GITHUB_SHA}"
           printf '%s' "$GHCR_TOKEN" | docker login "$REGISTRY" --username "$ACTOR" --password-stdin
           docker build \
@@ -96,7 +96,7 @@ jobs:
           set -euo pipefail
           test -n "$IMAGE"
           printf '%s' "$DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$'
-          repository="${GITHUB_REPOSITORY,,}"
+          repository=$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
           test "$IMAGE" = "ghcr.io/${repository}:${GITHUB_SHA}"
       - name: Install pinned Railway CLI
         env:
