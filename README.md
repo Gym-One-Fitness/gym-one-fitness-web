@@ -148,7 +148,7 @@ npm run build
 npm run verify:client-bundle
 ```
 
-Provide the environment variables through `.env.local` or the process environment before building and starting. The production build uses the same required configuration validation. Private routes (`/account`, `/admin`, `/staff`, `/trainer`, `/signed-out`, auth and OIDC routes) are server-rendered on demand and marked `no-store`; they are not statically generated or shared-cached. Run `npm run start` after building to serve the production bundle locally.
+Provide the environment variables through `.env.local` or the process environment before building and starting. The production build uses the same required configuration validation. Private routes (`/account`, `/admin`, `/staff`, `/trainer`, `/signed-out`, auth and OIDC routes) are server-rendered on demand and marked `no-store`; they are not statically generated or shared-cached. Run `npm run start` after building for a local production serve; with `output: "standalone"` Next.js prints a warning, while the container runs `node server.js` from `.next/standalone` directly.
 
 ## CI, container and Test deployment
 
