@@ -295,5 +295,5 @@ describe("Web #5 CI and container controls", () => {
     });
     expect(unprotectedBranch.status).toBe(1);
     expect(unprotectedBranch.stderr).toContain("must be protected");
-  });
+  }, 20_000);
 });

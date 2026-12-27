@@ -19,11 +19,22 @@ try {
 
 const files = output.split("\0").filter(Boolean);
 const problems = [];
+let inspected = 0;
 
 for (const file of files) {
   if (excludedPaths.has(file)) continue;
-  const buffer = readFileSync(file);
+  let buffer;
+  try {
+    buffer = readFileSync(file);
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") {
+      continue;
+    }
+    problems.push(`${file}: could not be read`);
+    continue;
+  }
   if (buffer.includes(0)) continue;
+  inspected += 1;
   const content = buffer.toString("utf8");
   if (content.includes("\r")) problems.push(`${file}: CRLF line endings`);
   if (!content.endsWith("\n")) problems.push(`${file}: missing final newline`);
@@ -41,4 +52,4 @@ if (problems.length > 0) {
   process.exit(1);
 }
 
-console.log(`Formatting check passed across ${files.length} repository text files.`);
+console.log(`Formatting check passed across ${inspected} repository text files.`);
